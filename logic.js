@@ -1,0 +1,189 @@
+/* Pure rules, no DOM, so they can be tested in Node. */
+(function (root) {
+  if (typeof require !== 'undefined' && !root.PlanData) { root.PlanData = require('./data.js'); require('./extra.js'); }
+  const D = root.PlanData, DAY = 86400000, ALL = [0, 1, 2, 3, 4, 5, 6];
+  const pad = n => String(n).padStart(2, '0');
+  const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
+  const diffDays = (a, b) => Math.round((parse(b) - parse(a)) / DAY);
+  const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const wrap = m => ((m % 1440) + 1440) % 1440;
+  const hhmm = m => { m = wrap(m); return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`; };
+  const clock = m => { m = wrap(m); const h = Math.floor(m / 60); return `${h % 12 || 12}:${pad(m % 60)} ${h < 12 ? 'AM' : 'PM'}`; };
+  const weekStart = k => addDays(k, -((parse(k).getDay() + 6) % 7));
+  const wd = k => parse(k).getDay();
+
+  const fresh = () => ({
+    v: 2, seed: Math.floor(Math.random() * 1000),
+    me: { ready: false, name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '' },
+    on: { quit: false, workout: false, meals: false },
+    quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
+    fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
+    food: { avoid: [], people: 1, protein: false },
+    tasks: [], struggles: [], days: {}, workouts: [], weights: {}, groceries: {}
+  });
+
+  /* Accepts saved or imported data. Keeps only known shapes and throws if it is not ours. */
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x), num = Number.isFinite;
+  const isTime = t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t), isKey = k => /^\d{4}-\d\d-\d\d$/.test(k), isId = i => /^[a-z]\w{1,40}$/.test(i);
+  const dayList = a => Array.isArray(a) ? ALL.filter(d => a.includes(d)) : [];
+  const clamp = (n, lo, hi, or) => num(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : or;
+  function normalize(raw) {
+    if (!isObj(raw) || raw.v !== 2 || !isObj(raw.me) || !Array.isArray(raw.tasks)) throw new Error('not a Reset backup');
+    const s = fresh(), f = fresh(), str = (x, n) => typeof x === 'string' ? x.slice(0, n) : '';
+    for (const g of ['me', 'on', 'quit', 'fit', 'food']) if (isObj(raw[g])) for (const k of Object.keys(s[g])) if (typeof raw[g][k] === typeof s[g][k] && raw[g][k] !== null) s[g][k] = raw[g][k];
+    if (num(raw.seed)) s.seed = Math.abs(Math.floor(raw.seed)) % 1000;
+    for (const k of ['start', 'wake', 'bed']) if (!isTime(s.me[k])) s.me[k] = f.me[k];
+    const pick = (g, k, l) => { if (!l.includes(s[g][k])) s[g][k] = f[g][k]; };
+    pick('me', 'role', ['school', 'work', 'both', 'none']); pick('me', 'theme', ['sky', 'ocean', 'forest', 'berry', 'stone']); pick('me', 'look', ['auto', 'light', 'dark']);
+    pick('quit', 'what', Object.keys(D.QUITS)); pick('quit', 'plan', ['quit', 'step']); pick('fit', 'place', ['home', 'gym']); pick('fit', 'level', ['easy', 'steady', 'hard']);
+    s.me.days = dayList(s.me.days); s.fit.days = dayList(s.fit.days); if (!isTime(s.fit.time)) s.fit.time = '17:00';
+    s.me.name = str(s.me.name, 30); s.quit.other = str(s.quit.other, 40);
+    if (!isKey(s.quit.startDate)) s.quit.startDate = '';
+    s.quit.stepFrom = clamp(s.quit.stepFrom, 1, 60, 6); s.quit.stepDays = clamp(s.quit.stepDays, 7, 60, 14); s.quit.cost = Math.min(10000, Math.max(0, Number(s.quit.cost) || 0));
+    s.quit.clock = isObj(raw.quit) && num(raw.quit.clock) ? raw.quit.clock : null;
+    s.quit.uses = s.quit.uses.filter(u => isObj(u) && num(u.ts) && isId(u.id));
+    s.food.avoid = Array.isArray(s.food.avoid) ? s.food.avoid.filter(x => typeof x === 'string' && Object.hasOwn(D.AVOID, x)) : []; s.food.people = clamp(s.food.people, 1, 8, 1);
+    s.tasks = raw.tasks.filter(t => isObj(t) && isId(t.id) && typeof t.title === 'string' && t.title.trim() && isTime(t.time)).slice(0, 300).map(t => ({
+      id: t.id, title: str(t.title, 80), time: t.time, days: dayList(t.days), area: AREAS.includes(t.area) ? t.area : 'mind',
+      ...(isKey(t.date) ? { date: t.date } : {}), ...(isKey(t.from) ? { from: t.from } : {}), ...(isKey(t.until) ? { until: t.until } : {}), ...(/^(workout|meal:(breakfast|lunch|snack|dinner))$/.test(t.link) ? { link: t.link } : {}) }));
+    s.struggles = (Array.isArray(raw.struggles) ? raw.struggles : []).filter(x => isObj(x) && isId(x.id) && typeof x.title === 'string').slice(0, 40).map(x => ({ id: x.id, kind: Object.hasOwn(D.STRUGGLES, x.kind) ? x.kind : 'own', title: str(x.title, 80), when: str(x.when, 120), then: str(x.then, 120), log: (Array.isArray(x.log) ? x.log : []).filter(l => isObj(l) && num(l.ts)).map(l => ({ ts: l.ts, res: l.res === 'better' ? 'better' : 'hard', trig: str(l.trig, 30) })) }));
+    if (isObj(raw.days)) for (const [k, d] of Object.entries(raw.days)) if (isKey(k) && isObj(d)) s.days[k] = d;
+    s.workouts = (Array.isArray(raw.workouts) ? raw.workouts : []).filter(w => isObj(w) && isKey(w.date) && /^[ABC]$/.test(w.plan));
+    if (isObj(raw.weights)) s.weights = raw.weights;
+    if (isObj(raw.groceries)) s.groceries = raw.groceries;
+    return s;
+  }
+
+  /* People who go to bed after midnight: their day ends an hour after bedtime, not at 12. */
+  const dayStart = s => { const w = mins(s.me.wake), b = mins(s.me.bed); return b < w && b < 720 ? Math.min(b + 60, w) : 0; };
+  const todayOf = (s, now) => key(new Date(now - dayStart(s) * 60000));
+  const rel = (s, m) => wrap(m - dayStart(s));
+
+  const AREAS = ['body', 'mind', 'home', 'work', 'food', 'sleep'];
+  const GUESS = [['sleep', /\b(bed|sleep|nap|wake|get up|lights?)\b/i], ['body', /\b(gym|run|walk|workout|train\w*|stretch|yoga|swim|bike|lift|push-?ups?|vitamins?|meds?|medicine|pills?|water|shower|teeth|doctor|dentist)\b/i], ['food', /\b(eat|cook|meal|breakfast|lunch|dinner|snack|grocer\w*)\b/i], ['work', /\b(work|homework|study|class|school|email|meeting|shift|project|exam|test|pay|bill|bank|budget|office|interview)\b/i], ['home', /\b(clean|tidy|dish\w*|laundry|trash|room|plants?|vacuum|kitchen|dog|cat|groom|fix)\b/i]];
+  const guessArea = t => (GUESS.find(([, r]) => r.test(t)) || ['mind'])[0];
+
+  /* Quick add: "Gym every Mon and Wed at 5pm" -> a task. Works on the phone, no internet. */
+  const NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const DN = '(?:sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?)s?';
+  const dayNo = w => NAMES.findIndex(n => n.startsWith(w.toLowerCase().slice(0, 3)));
+  function parseTask(text, today) {
+    let t = ' ' + String(text).replace(/[\u2018\u2019]/g, '\'').replace(/\s+/g, ' ').trim() + ' ', days = [], date = today, time = null, m;
+    const cut = r => { m = t.match(r); if (m) t = t.replace(m[0], ' '); return m; };
+    if (cut(/\b(?:every ?day|daily|each day|every (?:morning|evening|night|afternoon))\b/i)) { days = ALL; const p = m[0].match(/morning|evening|night|afternoon/i); if (p) t += p[0] + ' '; }
+    else if (cut(/\b(?:every |on )?week ?days?\b/i)) days = [1, 2, 3, 4, 5];
+    else if (cut(/\b(?:every |on )?week ?ends?\b/i)) days = [0, 6];
+    else if (cut(new RegExp(`\\b(?:every|each|on)\\s+${DN}(?:\\s*(?:,|and|&|\\/)\\s*(?:and\\s+)?${DN})*\\b`, 'i')) || cut(new RegExp(`\\b(?:${NAMES.join('|')})s?(?:\\s*(?:,|and|&)\\s*(?:and\\s+)?(?:${NAMES.join('|')})s?)*\\b`, 'i'))) {
+      const l = m[0].replace(/^\s*(every|each|on)\s+/i, '').match(new RegExp(`\\b${DN}\\b`, 'gi')).map(dayNo), again = /^\s*(every|each)\b/i.test(m[0]) || l.length > 1 || /days\b/i.test(m[0]);
+      if (again) days = ALL.filter(d => l.includes(d)); else date = addDays(today, (l[0] - wd(today) + 7) % 7);
+    } else if (cut(/\btomorrow\b/i)) date = addDays(today, 1); else cut(/\btoday\b/i);
+    if (cut(/\b(?:at |@ ?)?(1[0-2]|0?[1-9])(?::([0-5]\d))? ?([ap])\.?m\b\.?/i)) time = (Number(m[1]) % 12 + (m[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(m[2] || 0);
+    else if (cut(/\b(?:at |@ ?)?([01]?\d|2[0-3]):([0-5]\d)\b/i)) { const h = Number(m[1]); time = (h >= 1 && h <= 6 && !/\b0\d:/.test(m[0]) ? h + 12 : h) * 60 + Number(m[2]); }
+    else if (cut(/(?:\bat |@ ?)(1[0-2]|[1-9])\b(?! ?(?:%|\w))/i)) { const h = Number(m[1]); time = (h < 7 ? h + 12 : h) * 60; }
+    else if (cut(/\b(?:at )?noon\b/i)) time = 720;
+    else if (cut(/\b(?:in the |this )?(morning|afternoon|evening|night|tonight)\b/i)) time = { morning: 540, afternoon: 900, evening: 1140, night: 1260, tonight: 1200 }[m[1].toLowerCase()];
+    let title = t.replace(/\s+/g, ' ').replace(/^[\s,.\-\u2022*]+|[\s,\-]+$/g, '').replace(/\s+(at|on|every|each|and|in the)$/i, '').trim();
+    if (!title) return null;
+    title = (title[0].toUpperCase() + title.slice(1)).slice(0, 80);
+    const o = { title, time: time === null ? null : hhmm(time), days, area: guessArea(title) };
+    if (!days.length) o.date = date;
+    return o;
+  }
+  const parseMany = (text, today) => String(text).split(/\n|;/).map(l => parseTask(l, today)).filter(Boolean).slice(0, 30);
+  function whenText(t, today) {
+    if (!t.days.length) return !t.date ? 'Any day' : t.date === today ? 'Today' : t.date === addDays(today, 1) ? 'Tomorrow' : parse(t.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    const d = t.days.join(''); if (d.length === 7) return 'Every day'; if (d === '12345') return 'Weekdays'; if (d === '06') return 'Weekends';
+    return [1, 2, 3, 4, 5, 6, 0].filter(x => t.days.includes(x)).map(x => NAMES[x][0].toUpperCase() + NAMES[x].slice(1, 3)).join(', ');
+  }
+
+  /* First plan from the setup answers. Small on purpose; everything can be edited. */
+  function build(s, from) {
+    const w = mins(s.me.wake), b = mins(s.me.bed), st = mins(s.me.start), out = [], busy = s.me.role !== 'none' && s.me.days.length;
+    const add = (id, m, title, days, area, link) => { if (days.length) out.push({ id: 'p' + id, title, time: hhmm(m), days: [...days], area, from, ...(link ? { link } : {}) }); };
+    const at = x => { const q = /^(bed|start)([+-]\d+)$/.exec(x); return q ? (q[1] === 'bed' ? b : busy ? st : w + 120) + Number(q[2]) : mins(x); };
+    add('wake', w, 'Get up and drink some water', ALL, 'sleep');
+    if (busy) add('go', st - 30, { school: 'Leave for school', work: 'Get ready for work', both: 'Head out for the day' }[s.me.role], s.me.days, 'work');
+    if (s.on.meals) { add('breakfast', w + 30, 'Eat breakfast', ALL, 'food', 'meal:breakfast'); add('lunch', wrap(w + 330), 'Eat lunch', ALL, 'food', 'meal:lunch'); add('dinner', wrap(w + 660), 'Eat dinner', ALL, 'food', 'meal:dinner'); }
+    if (s.on.workout) add('workout', mins(s.fit.time), 'Do your workout', s.fit.days, 'body', 'workout');
+    for (const x of s.struggles) (D.STRUGGLES[x.kind] ? D.STRUGGLES[x.kind].tasks : []).forEach(([title, when, days, area], i) => add(x.kind + i, at(when), title, days === 'busy' && busy ? s.me.days : ALL, area));
+    add('bed', b, 'In bed', ALL, 'sleep');
+    return out;
+  }
+  function tasksFor(s, k) {
+    const d = wd(k), skip = (s.days[k] || {}).skip || {};
+    return s.tasks.filter(t => (t.date ? t.date === k : t.days.includes(d)) && (!t.from || k >= t.from) && (!t.until || k <= t.until) && !skip[t.id]).sort((a, b) => rel(s, mins(a.time)) - rel(s, mins(b.time)));
+  }
+  const partOf = (s, t) => { const m = rel(s, mins(t.time)) + dayStart(s); return m < 720 ? 'Morning' : m < 1020 ? 'Afternoon' : 'Evening'; };
+  /* Past days keep the score they had, even if the task list changes later. */
+  function live(s, k) { const t = tasksFor(s, k), done = (s.days[k] || {}).done || {}, n = t.filter(x => done[x.id]).length; return { done: n, total: t.length, pct: t.length ? n / t.length : 0 }; }
+  function progress(s, k, today) { const z = (s.days[k] || {}).score; return k < today && z && num(z.n) && num(z.t) ? { done: z.n, total: z.t, pct: z.t ? Math.min(1, z.n / z.t) : 0 } : live(s, k); }
+  function nextTask(s, k, now) {
+    const done = (s.days[k] || {}).done || {}, n = rel(s, now), l = tasksFor(s, k).filter(t => !done[t.id]).map(t => [rel(s, mins(t.time)), t]);
+    const hit = l.filter(([m]) => m <= n && n - m < 60).pop() || l.find(([m]) => m > n) || l[0]; return hit ? hit[1] : null;
+  }
+  function streak(s, today) { const ok = k => { const p = progress(s, k, today); return p.total && p.pct >= .5; }; let n = 0; for (let k = ok(today) ? today : addDays(today, -1); ok(k) && n < 3650; k = addDays(k, -1)) n++; return n; }
+
+  /* Quitting */
+  const marks = s => [s.quit.clock, ...s.quit.uses.map(u => u.ts)].filter(num).sort((a, b) => a - b);
+  const clockBase = s => { const l = marks(s); return l.length ? l[l.length - 1] : null; };
+  const bestStreak = (s, now) => { const l = marks(s); return l.reduce((b, t, i) => Math.max(b, (l[i + 1] ?? now) - t), 0); };
+  const usesOn = (s, k) => s.quit.uses.filter(u => todayOf(s, u.ts) === k);
+  function useGoal(s, k) {
+    const q = s.quit, i = q.startDate ? diffDays(q.startDate, k) : 0; if (i < 0) return null;
+    if (q.plan === 'quit') return 0;
+    return i >= q.stepDays - 1 ? 0 : Math.max(1, Math.ceil(q.stepFrom * (1 - (i + 1) / q.stepDays)));
+  }
+  const split = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return { d: Math.floor(t / 86400), h: Math.floor(t / 3600) % 24, m: Math.floor(t / 60) % 60, s: t % 60 }; };
+  const stage = ms => [...D.STAGES].reverse().find(x => ms / DAY >= x.from) || D.STAGES[0];
+  const saved = (s, now) => { const b = clockBase(s); return b === null ? 0 : s.quit.cost * (now - b) / DAY; };
+
+  /* Meals: filtered to the person first, so nothing they avoid can ever show up. */
+  const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  function poolFor(s, slot) {
+    const ok = D.MEALS[slot].filter(m => !D.tagsOf(m).some(t => s.food.avoid.includes(t)));
+    const high = ok.filter(m => m.protein >= D.HIGH[slot]);
+    return s.food.protein && high.length >= 7 ? high : ok;
+  }
+  function mealFor(s, k, slot) {
+    const d = s.days[k] || {}, own = (d.own || {})[slot]; if (typeof own === 'string' && own) return { name: own, own: true, need: [], steps: [], protein: 0, note: 'Your own meal' };
+    const p = poolFor(s, slot), n = p.length; if (!n) return null;
+    let step = n > 8 ? 7 : 1; while (gcd(step, n) > 1) step++;
+    const i = diffDays('2026-01-05', k) + s.seed + step * (Math.max(0, Math.floor(Number((d.swap || {})[slot]))) || 0);
+    return p[((i % n) + n) % n];
+  }
+  const proteinFor = (s, k) => Object.keys(D.MEALS).reduce((t, x) => t + ((mealFor(s, k, x) || {}).protein || 0), 0);
+  function groceries(s, k) {
+    const uses = {}, w = weekStart(k);
+    for (const d of ALL) for (const x of Object.keys(D.MEALS)) ((mealFor(s, addDays(w, d), x) || {}).need || []).forEach(n => { uses[n] = (uses[n] || 0) + 1; });
+    const amount = n => { const [per, one, many] = D.AMOUNTS[n], q = Math.max(1, Math.ceil(per * uses[n] * s.food.people - 1e-9)); return `${q} ${q === 1 ? one : many}`.trim(); };
+    return Object.entries(D.AISLES).map(([a, l]) => [a, l.filter(x => uses[x]).map(name => ({ name, amount: amount(name) }))]).filter(([, l]) => l.length);
+  }
+
+  /* Workouts: the next one after the last one done. */
+  const isTraining = (s, k) => s.fit.days.includes(wd(k));
+  function workoutFor(s, k) {
+    const l = [...s.workouts].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0)), at = l.filter(w => w.date === k).pop(), last = l.filter(w => w.date < k).pop();
+    return at ? 'ABC'.indexOf(at.plan) : last ? ('ABC'.indexOf(last.plan) + 1) % 3 : 0;
+  }
+  const nextTraining = (s, k) => { for (let i = 1; i < 8; i++) if (isTraining(s, addDays(k, i))) return addDays(k, i); return null; };
+  const setsFor = (s, x) => Math.max(1, x.sets + { easy: -1, steady: 0, hard: 1 }[s.fit.level]);
+
+  /* Plain-language patterns. Says nothing until there is enough to go on. */
+  function insights(s, today) {
+    const out = [], days = [...Array(28)].map((_, i) => addDays(today, -i)), log = s.struggles.flatMap(x => x.log), top = l => { const c = {}; l.forEach(x => { c[x] = (c[x] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]; };
+    const trig = top([...log.map(l => l.trig), ...s.quit.uses.map(u => u.trig)].filter(Boolean)); if (trig && trig[1] >= 3) out.push(`Hard moments come up most when you pick "${trig[0]}".`);
+    const part = top(log.map(l => { const h = new Date(l.ts).getHours(); return h < 5 || h >= 21 ? 'at night' : h < 12 ? 'in the morning' : h < 17 ? 'in the afternoon' : 'in the evening'; })); if (part && part[1] >= 3 && part[1] / log.length > .5) out.push(`Most of your hard moments happen ${part[0]}.`);
+    const md = days.filter(k => num((s.days[k] || {}).mood) && progress(s, k, today).total), avg = l => l.reduce((a, k) => a + s.days[k].mood, 0) / l.length, hi = md.filter(k => progress(s, k, today).pct >= .5), lo = md.filter(k => progress(s, k, today).pct < .5);
+    if (hi.length >= 3 && lo.length >= 3 && Math.abs(avg(hi) - avg(lo)) >= .5) out.push(avg(hi) > avg(lo) ? 'You tend to feel better on days you finish at least half your list.' : 'You tend to feel worse on your busiest days. Try a shorter list.');
+    const past = days.slice(1, 15), rate = s.tasks.filter(t => !t.date && !t.until).map(t => { const d = past.filter(k => (s.days[k] || {}).score && tasksFor(s, k).includes(t)); return [t, d.length, d.filter(k => ((s.days[k] || {}).done || {})[t.id]).length]; }).filter(x => x[1] >= 5);
+    const best = [...rate].sort((a, b) => b[2] / b[1] - a[2] / a[1])[0], low = [...rate].sort((a, b) => a[2] / a[1] - b[2] / b[1])[0];
+    if (best && best[2] / best[1] >= .7) out.push(`"${best[0].title}" is your steadiest habit: ${best[2]} of the last ${best[1]} times.`);
+    if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
+    return out;
+  }
+  const api = { DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, isTraining, workoutFor, nextTraining, setsFor, insights };
+  root.Logic = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
