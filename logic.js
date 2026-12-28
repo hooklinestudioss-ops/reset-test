@@ -16,8 +16,8 @@
 
   const fresh = () => ({
     v: 2, seed: Math.floor(Math.random() * 1000),
-    me: { ready: false, name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '' },
-    on: { quit: false, workout: false, meals: false },
+    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '' },
+    on: { quit: false, workout: false, meals: false, family: true },
     quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
     fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
     food: { avoid: [], people: 1, protein: false },
@@ -39,6 +39,7 @@
     pick('me', 'role', ['school', 'work', 'both', 'none']); pick('me', 'theme', ['sky', 'ocean', 'forest', 'berry', 'stone']); pick('me', 'look', ['auto', 'light', 'dark']);
     pick('quit', 'what', Object.keys(D.QUITS)); pick('quit', 'plan', ['quit', 'step']); pick('fit', 'place', ['home', 'gym']); pick('fit', 'level', ['easy', 'steady', 'hard']);
     s.me.days = dayList(s.me.days); s.fit.days = dayList(s.fit.days); if (!isTime(s.fit.time)) s.fit.time = '17:00';
+    if (!(s.me.age >= 4 && s.me.age <= 120) || !isKey(s.me.ageAt)) { s.me.age = 0; s.me.ageAt = ''; } s.me.age = Math.floor(s.me.age); if (!isKey(s.me.later)) s.me.later = '';
     s.me.name = str(s.me.name, 30); s.quit.other = str(s.quit.other, 40);
     if (!isKey(s.quit.startDate)) s.quit.startDate = '';
     s.quit.stepFrom = clamp(s.quit.stepFrom, 1, 60, 6); s.quit.stepDays = clamp(s.quit.stepDays, 7, 60, 14); s.quit.cost = Math.min(10000, Math.max(0, Number(s.quit.cost) || 0));
@@ -149,6 +150,7 @@
   function mealFor(s, k, slot) {
     const d = s.days[k] || {}, own = (d.own || {})[slot]; if (typeof own === 'string' && own) return { name: own, own: true, need: [], steps: [], protein: 0, note: 'Your own meal' };
     const p = poolFor(s, slot), n = p.length; if (!n) return null;
+    const pick = (d.pick || {})[slot]; if (pick) { const m = p.find(x => x.name === pick); if (m) return m; }
     let step = n > 8 ? 7 : 1; while (gcd(step, n) > 1) step++;
     const i = diffDays('2026-01-05', k) + s.seed + step * (Math.max(0, Math.floor(Number((d.swap || {})[slot]))) || 0);
     return p[((i % n) + n) % n];
@@ -160,6 +162,18 @@
     const amount = n => { const [per, one, many] = D.AMOUNTS[n], q = Math.max(1, Math.ceil(per * uses[n] * s.food.people - 1e-9)); return `${q} ${q === 1 ? one : many}`.trim(); };
     return Object.entries(D.AISLES).map(([a, l]) => [a, l.filter(x => uses[x]).map(name => ({ name, amount: amount(name) }))]).filter(([, l]) => l.length);
   }
+  const AISLE_OF = {};
+  for (const [a, l] of Object.entries(D.AISLES)) for (const name of l) AISLE_OF[name] = a;
+  function groceriesByDay(s, k) {
+    const w = weekStart(k), aisleKeys = Object.keys(D.AISLES);
+    return ALL.map(d => {
+      const day = addDays(w, d), uses = {}, meals = [];
+      for (const x of Object.keys(D.MEALS)) { const m = mealFor(s, day, x); if (m && !m.own) { meals.push(m.name); (m.need || []).forEach(n => { uses[n] = (uses[n] || 0) + 1; }); } }
+      const amount = n => { const [per, one, many] = D.AMOUNTS[n] || [1, '', ''], q = Math.max(1, Math.ceil(per * uses[n] * s.food.people - 1e-9)); return `${q} ${q === 1 ? one : many}`.trim(); };
+      const items = Object.keys(uses).sort((a, b) => (aisleKeys.indexOf(AISLE_OF[a]) - aisleKeys.indexOf(AISLE_OF[b])) || a.localeCompare(b)).map(name => ({ name, amount: amount(name) }));
+      return { day, items, meals };
+    });
+  }
 
   /* Workouts: the next one after the last one done. */
   const isTraining = (s, k) => s.fit.days.includes(wd(k));
@@ -170,6 +184,8 @@
   const nextTraining = (s, k) => { for (let i = 1; i < 8; i++) if (isTraining(s, addDays(k, i))) return addDays(k, i); return null; };
   const setsFor = (s, x) => Math.max(1, x.sets + { easy: -1, steady: 0, hard: 1 }[s.fit.level]);
 
+  /* Age now, counting years since they told us. 0 means we never asked. */
+  const ageOf = (s, today) => { if (!s.me.age) return 0; const a = s.me.ageAt, y = Number(today.slice(0, 4)) - Number(a.slice(0, 4)) - (today.slice(5) < a.slice(5) ? 1 : 0); return s.me.age + Math.max(0, y); };
   /* Plain-language patterns. Says nothing until there is enough to go on. */
   function insights(s, today) {
     const out = [], days = [...Array(28)].map((_, i) => addDays(today, -i)), log = s.struggles.flatMap(x => x.log), top = l => { const c = {}; l.forEach(x => { c[x] = (c[x] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]; };
@@ -183,7 +199,7 @@
     if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
     return out;
   }
-  const api = { DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, isTraining, workoutFor, nextTraining, setsFor, insights };
+  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -75,5 +75,6 @@
   D.AISLES['Meat, fish, eggs and tofu'] = D.AISLES['Meat, fish and eggs']; delete D.AISLES['Meat, fish and eggs'];
   put('Meat, fish, eggs and tofu', ['Tofu']); put('Cupboard', ['Canned chickpeas', 'Coconut milk', 'Curry powder']);
   Object.assign(D.AMOUNTS, { Tofu: [.5, 'block', 'blocks'], 'Canned chickpeas': [.5, 'can', 'cans'], 'Coconut milk': [.5, 'can', 'cans'], 'Curry powder': [.05, 'jar', 'jars'] });
+  if (D.DETAIL) for (const slot of Object.values(D.MEALS)) for (const m of slot) if (D.DETAIL[m.name]) m.steps = D.DETAIL[m.name];
   Object.assign(D, { STRUGGLES, QUITS, TRIGGERS, STAGES, IDEAS, AVOID, tagsOf });
 })(typeof window !== 'undefined' ? window : globalThis);

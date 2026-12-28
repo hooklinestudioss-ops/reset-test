@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://reset-sync.reset-push.workers.dev; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="sync" content="https://reset-sync.reset-push.workers.dev">
 <meta name="robots" content="noindex">
 <meta name="description" content="A daily plan built around your life and the things you find hard.">
 <meta name="theme-color" content="#33296E">
@@ -26,6 +27,8 @@
 <script src="data.js"></script>
 <script src="extra.js"></script>
 <script src="logic.js"></script>
+<script src="family.js"></script>
+<script src="account.js"></script>
 <script src="figures.js"></script>
 <script src="food.js"></script>
 <script src="app.js"></script>

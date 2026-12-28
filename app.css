@@ -88,6 +88,12 @@ label.f{display:block;margin-top:16px;font-weight:600;min-width:0}label.f input,
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center}.cal small{color:var(--mute)}.cal button{aspect-ratio:1;border-radius:13px;background:var(--sunk);text-align:center}.cal .l1{background:color-mix(in srgb,var(--a) 22%,var(--card))}.cal .l2{background:color-mix(in srgb,var(--a) 42%,var(--card))}.cal .l3{background:var(--a);color:var(--on-a)}.cal .today{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--a)}.cal button:disabled{background:none;color:var(--mute)}
 .trend{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;align-items:end;height:84px}.trend i{background:var(--a);border-radius:4px 4px 0 0}.trend i.none{background:var(--line)}
 
+.ava{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:.9rem;font-weight:700;color:#fff;background:#5A6579}.ava.big{width:44px;height:44px;font-size:1.1rem}.p0{background:#3451D1}.p1{background:#B3362B}.p2{background:#1B7A53}.p3{background:#8A3FA8}.p4{background:#96600A}.p5{background:#0B6E84}.p6{background:#A8326E}.p7{background:#38424F}
+.crew{display:flex;margin-top:18px;min-height:48px;align-items:center}.crew .ava{border:2px solid #fff;margin-right:-8px}.crew .add1{background:rgba(255,255,255,.25);margin-left:14px}
+.famhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}.famhead .crew{margin:0}
+.invite{flex:none;display:inline-flex;align-items:center;gap:6px;background:#fff;color:#1B2440;border-radius:14px;padding:9px 16px;font-weight:650;min-height:44px}.invite svg{width:18px;height:18px;stroke-width:2.6}.invite:active{opacity:.8}.goal{margin-top:16px}.goal p{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.goal .meter{background:rgba(255,255,255,.28);margin-bottom:0}.goal .meter i{background:#fff}
+.side.on{color:var(--red)}.side.on svg{fill:currentColor}.pre{white-space:pre-wrap}.note-in{margin:0;background:var(--card)}.code{text-align:center}.code>b{display:block;font-size:1.3rem;letter-spacing:.04em;margin:4px 0 8px;font-variant-numeric:tabular-nums;user-select:all;-webkit-user-select:all}.cols{display:flex;flex-wrap:wrap;gap:10px}.cols [aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--a)}
+#famnote .btn{min-height:48px}.pickb.wide{min-height:60px;justify-content:center;width:100%}.nudge{margin-top:12px}.acts2{display:flex;gap:22px}.link.quiet{color:var(--mute)}.btn:disabled{opacity:.6}.ava svg.i{width:18px;height:18px}
 dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:580px;max-height:calc(100dvh - var(--sat) - 20px);border-radius:28px 28px 0 0;background:var(--bg);color:var(--ink);overflow-y:auto;overscroll-behavior:contain}dialog::backdrop{background:rgba(6,10,26,.55)}
 .sh{padding:20px 20px calc(24px + var(--sab))}.sh-top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.sh-top h2{font-size:1.4rem;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere;min-width:0}.sh-top .icon-btn{background:var(--sunk)}
 #tabs{position:fixed;inset:auto 12px calc(12px + var(--sab));z-index:5;max-width:480px;margin:auto;background:var(--card);border-radius:26px;display:flex;padding:6px;box-shadow:0 10px 34px rgba(10,16,34,.2)}
@@ -96,3 +102,44 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:580px;max-heig
 @media (prefers-reduced-motion:no-preference){.pop .dot{animation:pop .32s ease-out}@keyframes pop{40%{transform:scale(1.25)}}dialog[open]{animation:up .24s ease-out}@keyframes up{from{transform:translateY(40px);opacity:0}}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (min-width:700px){.hero{margin-top:16px;border-radius:32px}dialog{margin:auto;border-radius:28px}}
+/* substance dropdown in the Support header */
+.subpick{position:relative;display:inline-block;vertical-align:baseline}
+.subpick select{-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.18);color:#fff;border:0;font:inherit;font-weight:750;letter-spacing:-.025em;border-radius:13px;padding:2px 34px 2px 13px;max-width:100%;cursor:pointer}
+.subpick::after{content:"";position:absolute;right:15px;top:46%;width:9px;height:9px;border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:translateY(-50%) rotate(45deg);pointer-events:none}
+.subpick select option{color:var(--ink);background:var(--card);font-weight:600;letter-spacing:0}
+/* recipe sheet */
+.rmeta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 2px}.rmeta span{background:var(--sunk);color:var(--mute);border-radius:999px;padding:5px 13px;font-size:.82rem;font-weight:600}
+.rneed{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.rneed li{background:color-mix(in srgb,var(--food) 14%,var(--card));color:var(--ink);border-radius:12px;padding:7px 12px;font-size:.92rem;font-weight:500}
+.rsteps{display:grid;gap:14px;margin-top:6px}.rsteps li{display:flex;gap:14px;align-items:flex-start}.rsteps li b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--a);color:var(--on-a);display:grid;place-items:center;font-size:.9rem;font-weight:700}.rsteps li span{flex:1;padding-top:3px;line-height:1.46}
+/* per-day grocery day pill */
+.pill{flex:none;background:var(--sunk);color:var(--mute);border-radius:999px;padding:4px 12px;font-size:.78rem;font-weight:700;white-space:nowrap}.row-h h2 .small{font-weight:500}
+/* polish: crisper cards and inputs, a touch of depth */
+.card,.list,.quick,.switch,.tile,.xcard{box-shadow:0 1px 2px rgba(16,22,40,.05),0 6px 18px rgba(16,22,40,.04)}
+:root:not([data-look=light]) .card,:root:not([data-look=light]) .list,:root:not([data-look=light]) .quick,:root:not([data-look=light]) .switch,:root:not([data-look=light]) .tile,:root:not([data-look=light]) .xcard,[data-look=dark] .card,[data-look=dark] .list,[data-look=dark] .quick,[data-look=dark] .switch,[data-look=dark] .tile,[data-look=dark] .xcard{box-shadow:none;border:1px solid var(--line)}
+.btn{letter-spacing:-.01em}.btn.soft{box-shadow:inset 0 0 0 1px var(--line)}
+/* a faint hand-made grain over the hero gradient, so it reads as a surface, not a flat template fill */
+.hero::before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.5;mix-blend-mode:soft-light;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+.mark{position:relative;overflow:hidden}
+/* Meal chooser: pick your own instead of the app choosing */
+.choose{display:grid;gap:10px;margin-top:14px}
+.mealpick{display:flex;align-items:center;gap:14px;width:100%;background:var(--card);border-radius:18px;padding:9px 12px 9px 9px;border:2px solid transparent;text-align:left}
+.mealpick .pic{width:92px;flex:none;border-radius:13px;overflow:hidden}
+.mealpick .pic svg{display:block;width:100%}
+.mealpick .tx{flex:1;min-width:0}
+.mealpick .tx b{display:block;font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.mealpick .tx small{display:block;color:var(--mute);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mealpick .mk{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:var(--mute);background:var(--sunk)}
+.mealpick .mk svg{width:18px;height:18px}
+.mealpick.on{border-color:var(--a);background:color-mix(in srgb,var(--a) 9%,var(--card))}
+.mealpick.on .mk{background:var(--a);color:var(--on-a)}
+/* Cook mode: one step at a time, big enough to read from across the kitchen */
+.cook{text-align:center}
+.cook .pic.round{max-width:220px;margin:4px auto 6px}
+.cook-prog{display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--mute);font-weight:600;font-size:.9rem}
+.cook-dots{display:flex;gap:6px}
+.cook-dots i{width:8px;height:8px;border-radius:4px;background:var(--sunk);transition:width .2s}
+.cook-dots i.on{width:22px;background:var(--a)}.cook-dots i.done{background:var(--a)}
+.cook-step{font-size:1.5rem;line-height:1.42;font-weight:500;margin:22px 2px 26px;text-align:left}
+.cook .count{font-size:1.7rem;font-weight:700;margin:12px 0 2px;color:var(--a)}
+.cook-nav{margin-top:10px}
+@media (max-width:360px){#tabs{left:6px;right:6px;padding:4px}#tabs button{font-size:.68rem;border-radius:18px}.subpick select{padding-right:30px}.cook-step{font-size:1.35rem}}
