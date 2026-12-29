@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 6';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 7';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
@@ -14,6 +14,15 @@
   };
   const AI = { body: 'gym', mind: 'mind', home: 'home', work: 'work', food: 'meal', sleep: 'moon' }, AN = { body: 'Health', mind: 'Mind', home: 'Home', work: 'Work or school', food: 'Food', sleep: 'Sleep' };
   const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.own}</svg>`;
+  /* Real looping clips (free Mixkit license, commercial use). */
+  /* A clip is used only where it shows that food or that movement. '' keeps the drawing. First match wins. */
+  const FOODCLIPS = [[/smoothie/, 'smoothie'], [/steak and eggs/, 'steak'], [/pancake|soup|chili|stew|curry/, ''], [/^(?!.*sandwich).*(yogurt|parfait|oats|oatmeal|granola)/, 'yogurtbowl'], [/omelette|scrambled eggs/, 'eggs'], [/pizza/, 'pizza'], [/burger/, 'burger'], [/stir-fry|fried rice/, 'stirfry'], [/taco|burrito|quesadilla|fajita|(rice|breakfast|salmon|bean|tofu) bowl/, ''], [/wrap|sandwich|\bsub\b|club|melt|bagel|pita|avocado toast/, 'sandwich'], [/spaghetti|meatballs and pasta/, 'spaghetti'], [/salmon(?!.*bowl)/, 'salmon'], [/steak/, 'steak'], [/bbq chicken|kebab/, 'grill'], [/^(?!.*pasta).*salad/, 'salad'], [/^(?!.*(toast|cottage|chocolate)).*(fruit|apple and|banana and berry)/, 'fruit']];
+  const mealClip = name => { const s = String(name).toLowerCase(); for (const [re, f] of FOODCLIPS) if (re.test(s)) return f; return ''; };
+  const WCLIP = { 'rev-lunge': 'home', 'split-squat': 'home', warmup: 'stretch', cooldown: 'stretch' };
+  /* The still shows offline, and replaces the loop when the phone asks for less motion. */
+  const vid = (f, cls) => S.me.still || matchMedia('(prefers-reduced-motion:reduce)').matches ? `<img class="${cls}" src="media/${f}.jpg" width="600" height="360" alt="">` : `<video class="${cls}" src="media/${f}.mp4" poster="media/${f}.jpg" width="600" height="360" autoplay loop muted playsinline preload="auto" aria-hidden="true"></video>`;
+  const foodPic = (m, s) => { const f = mealClip(m.name); return f ? vid(f, 'food') : Food.draw(m.name, s); };
+  const figPic = id => { const f = WCLIP[id]; return f ? vid(f, 'fig') : Figures.draw(id); };
 
   /* ---------- storage ---------- */
   let S, saveOk = true;
@@ -69,13 +78,11 @@
 
   /* ---------- shared pieces ---------- */
   function hero(title, sub, body = '', side = gear) {
-    const m = L.rel(S, nowMin()), w = L.rel(S, L.mins(S.me.wake)), b = L.rel(S, L.mins(S.me.bed)) || 1439, t = Math.min(1, Math.max(0, (m - w) / Math.max(60, b - w))), h = new Date().getHours();
-    const tone = h < 5 || h >= 21 ? 'night' : h < 9 ? 'dawn' : h < 17 ? 'day' : 'dusk', y = 104 - 44 * Math.sin(Math.PI * t);
-    return `<header class="hero t-${tone}"><svg class="arc" viewBox="0 0 100 100" aria-hidden="true"><circle cx="66" cy="${y}" r="52" fill="#fff" opacity=".1"/><circle cx="66" cy="${y}" r="36" fill="#fff" opacity=".14"/></svg>
+    const h = new Date().getHours(), tone = h < 5 || h >= 21 ? 'night' : h < 9 ? 'dawn' : h < 17 ? 'day' : 'dusk';
+    return `<header class="hero t-${tone}">
       <div class="hero-top"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${side}</div>${body}</header>`;
   }
   const gear = `<button class="icon-btn" data-a="settings" aria-label="Settings">${ico('gear')}</button>`;
-  const ring = (p, big) => `<div class="ring ${p.total && p.pct === 1 ? 'full' : ''}" style="--p:${Math.round(p.pct * 100)}" role="img" aria-label="${p.done} of ${p.total} done"><span>${big}</span></div>`;
   function dayStrip() {
     const w = L.weekStart(sel), t = today();
     return `<div class="days">${L.ALL.map(i => { const k = L.addDays(w, i), p = k > t ? 0 : Math.round(L.progress(S, k, t).pct * 100);
@@ -174,7 +181,7 @@
     let note = '', go = '';
     if (t.link && t.link.startsWith('meal:') && S.on.meals) { const m = L.mealFor(S, k, t.link.slice(5)); if (m) note = m.name; go = 'meals'; }
     if (t.link === 'workout' && S.on.workout) { note = D.WORKOUTS[S.fit.place][L.workoutFor(S, k)].title; go = 'workout'; }
-    return `<div class="item a-${t.area}"><button class="task" role="checkbox" aria-checked="${isDone(k, t.id)}" data-a="task" data-id="${esc(t.id)}"><span class="dot">${ico('check')}</span><span class="tx"><b>${esc(t.title)}</b><small>${L.clock(L.mins(t.time))}${note ? `, ${esc(note)}` : ''}</small></span></button>${go ? `<button class="side" data-a="tab" data-t="${go}" aria-label="Open ${go}">${ico(AI[t.area])}</button>` : ''}<button class="side" data-a="edit-task" data-id="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">${ico('own')}</button></div>`;
+    return `<div class="item a-${t.area}"><button class="task" role="checkbox" aria-checked="${isDone(k, t.id)}" data-a="task" data-id="${esc(t.id)}"><span class="at">${L.clock(L.mins(t.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>')}</span><span class="dot">${ico('check')}</span><span class="tx"><b>${esc(t.title)}</b>${note ? `<small>${esc(note)}</small>` : ''}</span></button>${go ? `<button class="side" data-a="tab" data-t="${go}" aria-label="Open ${go}">${ico(AI[t.area])}</button>` : ''}<button class="side" data-a="edit-task" data-id="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">${ico('own')}</button></div>`;
   }
 
   /* ---------- Today ---------- */
@@ -183,7 +190,7 @@
     const k = sel, t = today(), isT = k === t, p = L.progress(S, k, t), list = L.tasksFor(S, k), next = isT ? L.nextTask(S, k, nowMin()) : null, h = new Date().getHours(), d = peek(k);
     const hi = h < 5 || h >= 21 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening', parts = ['Morning', 'Afternoon', 'Evening'].map(x => [x, list.filter(y => L.partOf(S, y) === x)]).filter(x => x[1].length);
     const late = next && L.rel(S, L.mins(next.time)) <= L.rel(S, nowMin()), goal = S.on.quit ? L.useGoal(S, k) : null, tip = S.struggles.length ? S.struggles[Math.abs(L.diffDays('2026-01-05', k)) % S.struggles.length] : null;
-    const body = `<div class="sum">${ring(p, p.total ? `${p.done}<small>/${p.total}</small>` : '0')}<div>${!p.total ? '<p>Nothing planned</p><b>Add one small thing below.</b>' : p.done === p.total ? '<p>All done</p><b>That\u2019s the whole list. Rest easy.</b>' : next ? `<p>${late ? 'Now' : 'Next at ' + L.clock(L.mins(next.time))}</p><b>${esc(next.title)}</b>` : k < t ? '<p>Looking back</p><b>You can still check things off.</b>' : '<p>Coming up</p><b>Plan it now, relax later.</b>'}</div></div>`;
+    const body = `<div class="sum">${!p.total ? '<p>Nothing planned</p><b>Add one small thing below.</b>' : p.done === p.total ? '<p>All done</p><b>That\u2019s the whole list. Rest easy.</b>' : next ? `<button class="next" data-a="task" data-id="${esc(next.id)}" aria-label="Mark done: ${esc(next.title)}"><span class="dot">${ico('check')}</span><span><small>${late ? 'Now' : 'Next at ' + L.clock(L.mins(next.time))}</small><b>${esc(next.title)}</b></span></button>` : k < t ? '<p>Looking back</p><b>You can still check things off.</b>' : '<p>Coming up</p><b>Plan it now, relax later.</b>'}${p.total ? `<div class="meter" role="img" aria-label="${p.done} of ${p.total} done"><i style="width:${Math.round(p.pct * 100)}%"></i></div><small>${p.done} of ${p.total} done</small>` : ''}</div>`;
     return hero(isT ? `${hi}${S.me.name ? ', ' + esc(S.me.name) : ''}` : fmt(k, { weekday: 'long' }), longDay(k), body) + dayStrip() + `<div class="pad">
       <section class="sec first">${quickBox()}</section>
       ${isT ? nudge() : ''}
@@ -310,9 +317,9 @@
   /* ---------- Workout ---------- */
   function vWorkout() {
     const k = today(), logged = S.workouts.some(x => x.date === k), rest = !L.isTraining(S, k) && !logged && !peek(k).train, i = L.workoutFor(S, k), w = D.WORKOUTS[S.fit.place][i];
-    if (rest) { const nk = L.nextTraining(S, k); return hero('Rest day', 'Your muscles grow while you rest.') + `<div class="pad"><section class="sec first"><article class="xcard solo"><div class="pic">${Figures.draw('warmup')}</div><h3>Move for 20 minutes</h3><p>A walk, a bike ride or a game with friends all count.</p><button class="btn ${peek(k).walk ? 'soft' : ''}" style="margin-top:16px" data-a="walk">${peek(k).walk ? 'Done for today' : 'I moved for 20 minutes'}</button></article></section><section class="sec"><h2>Next workout</h2><div class="card"><b>${nk ? fmt(nk, { weekday: 'long' }) + ': ' : ''}${w.title}</b><p class="mute">${w.items.map(x => x.name).join(', ')}</p><button class="link" data-a="train" data-v="1">Do it today instead</button></div><button class="btn soft" style="margin-top:12px" data-a="fit-edit">Change days, place or level</button></section></div>`; }
+    if (rest) { const nk = L.nextTraining(S, k); return hero('Rest day', 'Your muscles grow while you rest.') + `<div class="pad"><section class="sec first"><article class="xcard solo"><div class="pic">${figPic('warmup')}</div><h3>Move for 20 minutes</h3><p>A walk, a bike ride or a game with friends all count.</p><button class="btn ${peek(k).walk ? 'soft' : ''}" style="margin-top:16px" data-a="walk">${peek(k).walk ? 'Done for today' : 'I moved for 20 minutes'}</button></article></section><section class="sec"><h2>Next workout</h2><div class="card"><b>${nk ? fmt(nk, { weekday: 'long' }) + ': ' : ''}${w.title}</b><p class="mute">${w.items.map(x => x.name).join(', ')}</p><button class="link" data-a="train" data-v="1">Do it today instead</button></div><button class="btn soft" style="margin-top:12px" data-a="fit-edit">Change days, place or level</button></section></div>`; }
     const sets = peek(k).sets || {}, n = w.items.length + 2, pre = S.fit.place + 'ABC'[i]; slide = Math.min(slide, n - 1);
-    const card = (pic, small, h, body, end = '') => `<article class="xcard"><div class="pic">${Figures.draw(pic)}</div><p class="mute small">${small}</p><h3>${h}</h3>${body}<div class="end">${end}</div></article>`;
+    const card = (pic, small, h, body, end = '') => `<article class="xcard"><div class="pic">${figPic(pic)}</div><p class="mute small">${small}</p><h3>${h}</h3>${body}<div class="end">${end}</div></article>`;
     const cards = [card('warmup', 'Warm-up, 5 minutes', 'Loosen up first', '<ol><li>March on the spot for 1 minute.</li><li>Circle your arms, 10 each way.</li><li>10 slow squats with no weight.</li><li>10 leg swings on each side.</li></ol>'),
       ...w.items.map((x, j) => { const v = S.weights[x.id], ns = L.setsFor(S, x), hold = /seconds/.test(x.unit); return card(x.id, `Exercise ${j + 1} of ${w.items.length}`, x.name, `<p class="reps">${ns} sets of ${x.reps} ${x.unit}</p><ol>${x.how.map(h => `<li>${h}</li>`).join('')}</ol><p class="mute">${x.tip}</p>${S.fit.place === 'gym' && !hold && x.id !== 'deadbug' ? `<label class="f">Weight used (lb)<input type="number" inputmode="decimal" min="0" max="999" data-weight="${x.id}" value="${Number(v) || ''}" placeholder="0"></label>` : ''}`, `<div class="sets">${[...Array(ns)].map((_, q) => `<button class="set" data-a="set" data-id="${pre}-${x.id}-${q}" aria-pressed="${!!sets[`${pre}-${x.id}-${q}`]}">Set ${q + 1}</button>`).join('')}</div>${hold ? `<button class="btn soft" style="margin-top:10px" data-a="hold" data-v="${x.reps}">Start ${x.reps} second timer</button>` : ''}`); }),
       card('cooldown', 'Finish', 'Cool down and log it', '<ol><li>Walk slowly for 2 minutes.</li><li>Stretch your legs and chest, 30 seconds each.</li><li>Drink water, then eat something with protein.</li></ol>', `<button class="btn" data-a="finish">${logged ? 'Logged for today' : 'Finish workout'}</button>`)];
@@ -321,6 +328,10 @@
 
   /* ---------- Meals ---------- */
   const gKey = () => L.addDays(L.weekStart(today()), gWeek * 7), SL = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', dinner: 'Dinner' };
+  const mealBadges = m => {
+    const note = String(m.note || ''), time = (note.match(/\d+\s*min/i) || [])[0], extra = note.replace(/\d+\s*min,?\s*/i, '').trim();
+    return `<div class="mbadges">${time ? `<span class="mbadge">${ico('clock')}${time}</span>` : ''}<span class="mbadge prot">${ico('gym')}${m.protein} g protein</span></div>${extra ? `<p class="mute small mnote">${esc(extra[0].toUpperCase() + extra.slice(1))}</p>` : ''}`;
+  };
   function vMeals() {
     const pick = `<div class="pad" style="padding-top:14px">${seg('meal-tab', [['meals', 'Meals'], ['groceries', 'Groceries']], mTab, 'Meals or groceries')}</div>`;
     if (mTab === 'groceries') {
@@ -332,7 +343,7 @@
     }
     const k = sel, d = peek(k), eaten = d.eaten || {};
     const card = s => { const m = L.mealFor(S, k, s); if (!m) return `<article class="card" style="margin-top:12px"><p class="mute small">${SL[s]}</p><b>Nothing on our list fits your food needs</b><button class="link" data-a="own-meal" data-id="${s}">Write my own</button></article>`;
-      return `<article class="card meal">${m.own ? '' : `<button class="pic" data-a="recipe" data-id="${s}" aria-label="How to make ${esc(m.name)}">${Food.draw(m.name, s)}</button>`}<div class="top"><div><p class="mute small">${SL[s]}</p><h3>${esc(m.name)}</h3><p class="mute small">${m.own ? 'Your own meal' : `${m.note}. About ${m.protein} g protein`}</p></div><button class="eat" role="checkbox" aria-checked="${!!eaten[s]}" aria-label="${SL[s]} eaten" data-a="ate" data-id="${s}" ${k > today() ? 'disabled' : ''}><span class="dot">${ico('check')}</span></button></div><div class="acts">${m.own ? '' : `<button class="link" data-a="recipe" data-id="${s}">Recipe</button><button class="link" data-a="choose" data-id="${s}">Choose another</button>`}<button class="link" data-a="own-meal" data-id="${s}">${m.own ? 'Change' : 'Write my own'}</button></div></article>`; };
+      return `<article class="card meal">${m.own ? '' : `<button class="pic" data-a="recipe" data-id="${s}" aria-label="How to make ${esc(m.name)}">${foodPic(m, s)}</button>`}<div class="top"><div><p class="mute small">${SL[s]}</p><h3>${esc(m.name)}</h3>${m.own ? '<p class="mute small">Your own meal</p>' : mealBadges(m)}</div><button class="eat" role="checkbox" aria-checked="${!!eaten[s]}" aria-label="${SL[s]} eaten" data-a="ate" data-id="${s}" ${k > today() ? 'disabled' : ''}><span class="dot">${ico('check')}</span></button></div><div class="acts">${m.own ? '' : `<button class="link" data-a="recipe" data-id="${s}">Recipe</button><button class="link" data-a="choose" data-id="${s}">Choose another</button>`}<button class="link" data-a="own-meal" data-id="${s}">${m.own ? 'Change' : 'Write my own'}</button></div></article>`; };
     return hero(k === today() ? 'Today\u2019s meals' : `${fmt(k, { weekday: 'long' })}\u2019s meals`, `About ${L.proteinFor(S, k)} g of protein`) + pick + dayStrip() + `<div class="pad">${Object.keys(SL).map(card).join('')}
       <section class="sec"><h2>Water</h2><div class="card"><b>${d.water || 0} of 8 glasses</b><div class="cups">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<button class="cup" data-a="water" data-v="${n}" aria-pressed="${(d.water || 0) >= n}" aria-label="${n} ${n === 1 ? 'glass' : 'glasses'}" ${k > today() ? 'disabled' : ''}></button>`).join('')}</div></div><button class="btn soft" style="margin-top:12px" data-a="food-edit">Change my food needs</button></section></div>`;
   }
@@ -384,7 +395,7 @@
   let editing = null; /* a settings page that redraws itself when a choice changes */
   const PAGES = {
     schedule: ['My schedule', () => scheduleFields() + '<p class="small mute" style="margin-top:14px">Saving moves your get up, leaving and bedtime tasks to match.</p>'], fit: ['Workouts', fitFields], food: ['Food', foodFields], quit: ['Quitting plan', quitFields],
-    look: ['Look', () => `<h3 class="q">Color</h3>${themePick()}<h3 class="q">Brightness</h3>${seg('look', [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']], S.me.look, 'Brightness')}`],
+    look: ['Look', () => `<h3 class="q">Color</h3>${themePick()}<h3 class="q">Brightness</h3>${seg('look', [['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']], S.me.look, 'Brightness')}${sw('still', '', S.me.still, 'Still pictures', 'Stop food and workout videos from moving')}`],
     parts: ['What\u2019s in my app', () => sw('mod', 'quit', S.on.quit, 'Quitting tracker', 'A clock, daily goals and money saved.') + sw('mod', 'workout', S.on.workout, 'Workouts', 'Picked for you on your training days.') + sw('mod', 'meals', S.on.meals, 'Meals and groceries', 'Ideas that fit how you eat.') + sw('mod', 'family', S.on.family, 'Family', 'Shared chores, shopping and notes.')]
   };
   function page(id) { editing = id; const y = sheet.open ? sheet.scrollTop : 0; open(PAGES[id][0], `<div data-page="${id}">${PAGES[id][1]()}</div><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:22px" data-a="page-done">Done</button>`); sheet.scrollTop = y; }
@@ -422,7 +433,7 @@
     'fit-place': e => { S.fit.place = e.dataset.v; slide = 0; save(); redraw(); }, 'fit-level': e => { S.fit.level = e.dataset.v; save(); redraw(); }, 'fit-day': e => { S.fit.days = toggle(S.fit.days, +e.dataset.v).sort(); save(); redraw(); },
     avoid: e => { S.food.avoid = toggle(S.food.avoid, e.dataset.v); save(); redraw(); }, protein: () => { S.food.protein = !S.food.protein; save(); redraw(); }, people: e => { S.food.people = Math.min(8, Math.max(1, S.food.people + +e.dataset.v)); save(); redraw(); },
     mod: e => { const v = e.dataset.v; S.on[v] = !S.on[v]; if (v === 'quit' && S.me.ready) { if (S.on.quit && !has('quit')) S.struggles.push(newStruggle('quit')); if (S.on.quit && !S.quit.startDate) S.quit.startDate = today(); } if (S.me.ready) syncPlan(S.on[v] ? OWNS[v] : []); save(); redraw(); },
-    theme: e => { S.me.theme = e.dataset.v; paint(); save(); redraw(); }, look: e => { S.me.look = e.dataset.v; paint(); save(); redraw(); },
+    theme: e => { S.me.theme = e.dataset.v; paint(); save(); redraw(); }, look: e => { S.me.look = e.dataset.v; paint(); save(); redraw(); }, still: () => { S.me.still = !S.me.still; save(); render(); redraw(); },
     plus: () => plusSheet(), 'plus-buy': () => toast('Checkout will open here once payments are set up.'), 'plus-demo': () => { S.me.plus = !S.me.plus; save(); plusSheet(); },
     page: e => ['parts', 'schedule'].includes(e.dataset.v) ? gate(() => page(e.dataset.v), 'change this') : page(e.dataset.v), 'fit-edit': () => page('fit'), 'food-edit': () => page('food'), 'quit-edit': () => page('quit'),
     'page-done': () => { const bad = checkStep({ schedule: 'days', fit: 'extras', quit: 'quit' }[editing]); if (bad) { $('#err').textContent = bad; return; } close(); },
