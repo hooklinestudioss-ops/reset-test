@@ -16,7 +16,7 @@
 
   const fresh = () => ({
     v: 2, seed: Math.floor(Math.random() * 1000),
-    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, plusId: '', still: false },
+    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, planner: false, lapsed: false, plusId: '', still: false },
     on: { quit: false, workout: false, meals: false, family: true },
     quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
     fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
@@ -93,6 +93,55 @@
     return o;
   }
   const parseMany = (text, today) => String(text).split(/\n|;/).map(l => parseTask(l, today)).filter(Boolean).slice(0, 30);
+  /* "Gym after work, work 9 to 5 and call mom" -> a day with times that don't collide. Runs on the phone. */
+  const clockMin = (h, m, ap) => { h = Number(h); if (ap) h = h % 12 + (/p/i.test(ap) ? 12 : 0); else if (h < 7) h += 12; return h * 60 + Number(m || 0); };
+  function planDay(s, text, today, now, basic) {
+    const up = m => Math.ceil(m / 15) * 15, off = dayStart(s), R = m => rel(s, m), abs = r => hhmm((r + off) % 1440);
+    const wake = R(mins(s.me.wake)), bed = Math.max(wake + 60, R(mins(s.me.bed)) || 1439), from = Math.max(up(R(now)), wake);
+    const have = tasksFor(s, today).filter(t => !/^in bed$/i.test(t.title)), busy = have.map(t => [R(mins(t.time)), R(mins(t.time)) + 30, t.title]);
+    const parts = String(text).replace(/\b(?:and then|then|also|after that)\b/gi, ',').split(/[\n;,]|\.(?=\s|$)|\band\b(?!\s+(?:mon|tue|wed|thu|fri|sat|sun))/i);
+    const items = [];
+    for (let raw of parts) {
+      raw = raw.trim().replace(/^(?:(?:so|ok|okay|um|today|tonight)\b\s*)*(?:(?:i(?:'|\u2019)?m|i am|i)\s+)?(?:(?:have|need|want|got|gotta|gonna|going|will|should|must|plan(?:ning)?)\b\s*(?:(?:to|an|a)\b\s*)?)*/i, '').trim();
+      if (!raw) continue;
+      let dur = 30, start = null, end = null, anchor = null, window = null, m;
+      const cut = r => { m = raw.match(r); if (m) raw = raw.replace(m[0], ' ').replace(/\s+/g, ' ').trim(); return m; };
+      if (cut(/\b(?:from )?(1[0-2]|0?[1-9])(?::([0-5]\d))? ?([ap]\.?m\.?)? ?(?:-|to|until|till) ?(1[0-2]|0?[1-9])(?::([0-5]\d))? ?([ap]\.?m\.?)?(?![\w:])/i)) {
+        start = clockMin(m[1], m[2], m[3] || (m[6] && Number(m[1]) < Number(m[4]) ? m[6] : ''));  end = clockMin(m[4], m[5], m[6]); while (end <= start) end += 720; dur = Math.min(960, end - start);
+      }
+      if (cut(/\bfor (?:(half an hour)|(an? hour)|(\d+(?:\.\d+)?) ?(hours?|hrs?|h|minutes?|mins?|m)\b)/i)) dur = m[1] ? 30 : m[2] ? 60 : Math.round(Number(m[3]) * (/^h/i.test(m[4]) ? 60 : 1));
+      if (cut(/\b(after|before) (?:my |the )?([a-z][a-z' ]{1,30}?)(?=$| for | at )/i)) anchor = [m[1].toLowerCase(), m[2].toLowerCase().trim()];
+      if (start === null && !/\bevery\b/i.test(raw) && cut(/\b(?:in the |this )?(morning|afternoon|evening|night|tonight)\b/i)) window = { morning: 0, afternoon: 720, evening: 1020, night: 1200, tonight: 1140 }[m[1].toLowerCase()];
+      const t = parseTask(raw, today); if (!t) continue;
+      if (start === null && t.time !== null) start = mins(t.time);
+      items.push({ ...t, dur: Math.max(5, dur), start: start === null ? null : R(start % 1440), anchor, window: window === null ? null : Math.max(0, window - off) });
+    }
+    const onToday = x => x.days.length ? x.days.includes(wd(today)) : x.date === today;
+    const same = (a, b) => a.toLowerCase() === b.toLowerCase();
+    /* The free planner: your first three things, on the hour, one after another. It doesn't look at your day. */
+    if (basic) {
+      let at = Math.ceil((from + 1) / 60) * 60;
+      return items.map((x, i) => { let m = x.start; if (i < 3 && m === null && at < bed) { m = at; at += 60; } return { title: x.title, time: m === null || i >= 3 ? null : abs(m), days: x.days, ...(x.days.length ? {} : { date: x.date }), area: x.area, dur: 30, full: i < 3 && m === null, locked: i >= 3, clash: '', had: have.some(t => same(t.title, x.title)) }; });
+    }
+    const todo = items.slice(0, 20);
+    for (const x of todo) if (x.start !== null && onToday(x)) { const c = busy.find(([a, b]) => x.start < b && x.start + x.dur > a); if (c && !same(c[2], x.title)) x.clash = c[2]; busy.push([x.start, x.start + x.dur, x.title]); }
+    const free = (at, dur) => !busy.some(([a, b]) => at < b && at + dur > a);
+    const find = (lo, hi, dur) => { for (let at = up(lo); at + dur <= hi; at += 15) if (free(at, dur)) return at; return null; };
+    const match = word => busy.find(([, , title]) => { const t = title.toLowerCase(); return t.includes(word) || word.split(' ').some(w => w.length > 2 && new RegExp(`\\b${w}\\b`).test(t)); });
+    /* things tied to another thing go last, so that thing already has its time */
+    for (const x of [...todo].sort((a, b) => !!a.anchor - !!b.anchor || (a.window === null) - (b.window === null))) {
+      if (x.start !== null || !onToday(x)) continue;
+      const tied = x.anchor && match(x.anchor[1]);
+      let at = null;
+      if (tied && x.anchor[0] === 'after') at = find(Math.max(tied[1], from), bed, x.dur);
+      else if (tied) { for (let q = Math.floor((tied[0] - x.dur) / 15) * 15; q >= from && at === null; q -= 15) if (free(q, x.dur)) at = q; }
+      if (at === null) at = find(Math.max(from, x.window || 0), bed, x.dur);
+      if (at === null) x.full = true; else { x.start = at; busy.push([at, at + x.dur, x.title]); }
+    }
+    return todo.map(x => ({ title: x.title, time: x.start === null ? null : abs(x.start), days: x.days, ...(x.days.length ? {} : { date: x.date }), area: x.area, dur: x.dur, full: !!x.full, clash: x.clash || '', had: have.some(t => same(t.title, x.title)) }))
+      .sort((a, b) => (a.time === null) - (b.time === null) || (a.time && b.time ? R(mins(a.time)) - R(mins(b.time)) : 0));
+  }
+
   function whenText(t, today) {
     if (!t.days.length) return !t.date ? 'Any day' : t.date === today ? 'Today' : t.date === addDays(today, 1) ? 'Tomorrow' : parse(t.date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
     const d = t.days.join(''); if (d.length === 7) return 'Every day'; if (d === '12345') return 'Weekdays'; if (d === '06') return 'Weekends';
@@ -199,7 +248,7 @@
     if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
     return out;
   }
-  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
+  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

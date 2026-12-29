@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 9';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 10';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
@@ -10,6 +10,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const view = $('#view'), sheet = $('#sheet'), toastEl = $('#toast');
   const P = {
+    mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>', leaf: '<path d="M12 21s-8-4.6-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.4-8 11-8 11z"/>',
     gym: '<path d="M6 7v10M3 9.5v5M18 7v10M21 9.5v5M6 12h12"/>', meal: '<path d="M7 3v7M4 3v4a3 3 0 0 0 6 0V3M7 10v11M17 3c-2 1.5-3 4-3 7v3h3zM17 3v18"/>', chart: '<path d="M5 21v-7M12 21V4M19 21V10"/>', check: '<path d="m5 12.5 4.5 4.5L19 7"/>', gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>',
     target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/>', clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>', home: '<path d="M4 11 12 4l8 7v9h-5v-5H9v5H4z"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>', people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.5-4 3-6 6-6s5.500 2 6 6M16 5.300a3 3 0 0 1 0 5.600M18 14.500c1.800.900 2.800 2.800 3 5.500"/>', wallet: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.500h1.500"/>', shield: '<path d="M12 3l7.500 3v5.500c0 4.700-3.100 8-7.500 9.500-4.400-1.500-7.500-4.800-7.500-9.500V6z"/>', own: '<path d="M4 20l1-4L16 5l3 3L8 19z"/>', work: '<rect x="3" y="7.500" width="18" height="12" rx="2.500"/><path d="M9 7.500V5h6v2.500"/>', mind: '<path d="M4 5c3-1 6-.500 8 1.500C14 4.500 17 4 20 5v13c-3-1-6-.500-8 1.500C10 17.500 7 17 4 18z"/><path d="M12 6.500v13"/>'
@@ -44,7 +45,12 @@
   const money = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 });
   const QNOUN = { vape: 'nicotine', alcohol: 'alcohol', weed: 'cannabis', gambling: 'gambling', porn: 'porn', sugar: 'sugar', games: 'gaming' };
   const quitName = () => S.quit.what === 'other' ? S.quit.other || 'it' : QNOUN[S.quit.what];
-  const subPick = () => `<span class="subpick"><select data-c="free-sub" aria-label="What you\u2019re free from">${Object.keys(D.QUITS).map(k => `<option value="${k}" ${S.quit.what === k ? 'selected' : ''}>${k === 'other' ? esc(S.quit.what === 'other' ? (S.quit.other || 'something else') : 'something else\u2026') : QNOUN[k]}</option>`).join('')}</select></span>`;
+  const subPick = () => `<button class="subpick" data-a="pick-quit" aria-haspopup="dialog" aria-label="Free from ${esc(quitName())}. Change">${esc(quitName())}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
+  /* A full sheet with big rows, in place of the phone's small wheel. */
+  function quitSheet() {
+    const row = ([k]) => { const on = S.quit.what === k, name = k === 'other' ? (on && S.quit.other ? esc(S.quit.other) : 'Something else') : QNOUN[k]; return `<button class="pickrow" role="radio" aria-checked="${on}" data-a="set-quit" data-v="${k}"><span>${name[0].toUpperCase() + name.slice(1)}</span>${on ? ico('check') : k === 'other' ? ico('right') : ''}</button>`; };
+    open('Free from', `<div class="picklist" role="radiogroup" aria-label="What you\u2019re free from">${quitList().map(row).join('')}</div><p class="small mute" style="margin-top:14px">Changing this keeps your clock running.</p>`);
+  }
   const tel = p => esc(String(p).replace(/[^\d+]/g, ''));
 
   /* ---------- family: shared lists live apart from everything personal ---------- */
@@ -194,6 +200,7 @@
     const clear = isT && S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
     const body = `${clear === null ? '' : `<div class="bignum"><b>${clear}</b><span>${clear === 1 ? 'day' : 'days'}<br>clear</span></div>`}<div class="sum">${!p.total ? '<p>Nothing planned</p><b>Add one small thing below.</b>' : p.done === p.total ? '<p>All done</p><b>That\u2019s the whole list. Rest easy.</b>' : next ? `<button class="next" data-a="task" data-id="${esc(next.id)}" aria-label="Mark done: ${esc(next.title)}"><span class="dot">${ico('check')}</span><span><small>${late ? 'Now' : 'Next at ' + L.clock(L.mins(next.time))}</small><b>${esc(next.title)}</b></span></button>` : k < t ? '<p>Looking back</p><b>You can still check things off.</b>' : '<p>Coming up</p><b>Plan it now, relax later.</b>'}${p.total ? `<small>${p.done} of ${p.total} done</small>` : ''}</div>`;
     return hero(isT ? `${hi}${S.me.name ? ',<br>' + esc(S.me.name) : ''}` : fmt(k, { weekday: 'long' }), longDay(k), body) + dayStrip() + `<div class="pad">
+      ${isT ? `<section class="sec first">${planCard()}</section>` : ''}
       ${isT ? nudge() : ''}
       ${goal !== null ? `<button class="card row" data-a="tab" data-t="support"><span class="badge">${ico('shield')}</span><span class="tx"><b>${goal === 0 ? `Today: no ${esc(quitName())}` : `Today: ${goal} at most`}</b><small>${goalLine(k, goal)}</small></span>${ico('right')}</button>` : ''}
       ${parts.map(([n, l]) => `<section class="sec"><h2>${n}</h2><div class="list">${l.map(x => (isT && next && x.id === next.id && !late ? '<div class="nowline">Now</div>' : '') + taskRow(k, x)).join('')}</div></section>`).join('') || `<section class="sec"><div class="card empty"><b>A clear day</b><p class="mute">Tap an idea to add it.</p>${chips('idea', Object.values(D.IDEAS).map(x => [x[Math.abs(L.diffDays('2026-01-05', k)) % 3]]).map(([x]) => [x, x]), () => false, 'Ideas')}</div></section>`}
@@ -202,6 +209,54 @@
       ${isT ? `<section class="sec"><div class="tiles"><button class="tile" data-a="focus">${ico('target')}<b>Focus timer</b><small>${d.focus ? `${d.focus} min today` : 'Get one thing done'}</small></button><button class="tile" data-a="hard">${ico('leaf')}<b>It\u2019s hard right now</b><small>Get help this minute</small></button></div></section>` : ''}
       ${isT && tip ? `<section class="sec"><h2>Your plan for hard moments</h2><button class="card row" data-a="struggle" data-id="${tip.id}"><span class="badge">${ico((D.STRUGGLES[tip.kind] || {}).icon)}</span><span class="tx"><b>${tip.then ? `When ${esc(tip.when || 'it gets hard')}, ${esc(tip.then)}.` : esc(tip.title)}</b>${tip.then ? '' : '<small>Tap to make a plan for it.</small>'}</span></button></section>` : ''}
       ${k <= t ? `<section class="sec"><h2>${isT ? 'How are you feeling?' : 'How the day felt'}</h2><div class="card"><div class="moods" role="group" aria-label="Mood">${MOODS.map(([n, l]) => `<button data-a="mood" data-v="${n}" aria-pressed="${d.mood === n}">${face(n)}<small>${l}</small></button>`).join('')}</div><textarea data-note rows="2" maxlength="600" placeholder="One line about today (optional)" aria-label="Note about the day">${esc(d.note || '')}</textarea></div>${d.mood === 1 ? '<div class="card" style="margin-top:12px"><b>That sounds like a hard day</b><p class="mute">Tell someone you trust. If you might hurt yourself, call or text 988 in the US, or your local emergency number. It\u2019s free and open all day and night.</p><a class="link" href="tel:988">Call 988</a></div>' : ''}</section>` : ''}</div>`;
+  }
+  /* The planner: reads your day back to you, and fits in whatever you say or type. */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let draft = [], said = '', rec = null;
+  function briefing() {
+    const k = today(), now = L.rel(S, nowMin()), left = L.tasksFor(S, k).filter(t => !isDone(k, t.id)), ahead = left.filter(t => L.rel(S, L.mins(t.time)) >= now);
+    if (!left.length) return L.tasksFor(S, k).length ? 'Everything on today\u2019s list is done.' : 'Nothing planned yet. Tell me what\u2019s happening.';
+    const say = t => `${esc(t.title)} at ${L.clock(L.mins(t.time))}`, late = left.length - ahead.length;
+    return `${ahead.length ? `Next is ${say(ahead[0])}${ahead[1] ? `, then ${say(ahead[1])}` : ''}.` : 'Nothing else is timed for today.'}${late ? ` ${late} earlier ${late === 1 ? 'thing is' : 'things are'} still open.` : ''}`;
+  }
+  const pro = () => !!(S.me.planner || S.me.plus);
+  const planCard = () => `<button class="card row planner" data-a="planner"><span class="badge">${ico('mic')}</span><span class="tx"><b>Plan my day</b><small>${briefing()}</small></span>${ico('right')}</button>${pro() ? '' : `<button class="nag" data-a="nag">${S.me.lapsed ? 'YOU LEFT \uD83D\uDC94 enjoy your bread crumbs. Come back, $1' : '\u2728 PLANNER PRO \u2728 only $1 a month!!'}</button>`}`;
+  /* Loud on purpose. Always closable, and never anywhere near help in a hard moment. */
+  const NAGS = ['Your day is BEGGING for Pro', 'Three things?? That\u2019s it??', 'Imagine using your VOICE', 'A dollar. One. Single. Dollar.', 'The free planner is trying its best (it isn\u2019t much)'];
+  let nags = 0;
+  function nagSheet() {
+    open('WAIT!!', `<div class="nagbox"><p class="nagbig">$1<small>/month</small></p><h3>${S.me.lapsed ? 'You LEFT?? After everything?' : NAGS[nags++ % NAGS.length]}</h3><ul class="plus-feats"><li>${ico('check')}<span>Talk instead of typing</span></li><li>${ico('check')}<span>Unlimited things, not three</span></li><li>${ico('check')}<span>Actually fits them around your day</span></li></ul><button class="btn nagbtn" data-a="plus-buy" data-v="planner">YES!! TAKE MY DOLLAR</button><button class="link quiet" data-a="nag-no">no thanks, I enjoy suffering</button></div>`);
+    /* The X takes three taps. The link below and the back button still close it straight away. */
+    sheet.dataset.nag = '1'; const x = $('[data-a=close]', sheet); x.dataset.a = 'nag-x'; x.dataset.left = 3; x.classList.add('nag-x'); x.setAttribute('aria-label', 'Close, tap 3 times');
+  }
+  let cried = '';
+  function plannerSheet() {
+    /* once a day, someone who cancelled gets the sad version before the planner */
+    if (S.me.lapsed && !pro() && cried !== today()) { cried = today(); return nagSheet(); }
+    draft = [];
+    open('Plan my day', `<p class="brief">${briefing()}</p><form id="planform"><label class="f" for="plantext">What are you doing today?</label><textarea id="plantext" name="q" rows="4" maxlength="600" placeholder="Work 9 to 5, gym after work, call mom tonight">${esc(said)}</textarea>${!pro() ? `<button type="button" class="btn soft mic" data-a="nag">${ico('mic')}<span>\uD83D\uDD12 Talk (PRO, $1/mo)</span></button>` : SR ? `<button type="button" class="btn soft mic" data-a="talk" aria-pressed="false">${ico('mic')}<span>Talk</span></button>` : ''}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">Fit it into my day</button></form><div id="planout" aria-live="polite"></div>${pro() ? '' : '<button type="button" class="nag" data-a="nag">You\u2019re on the BASIC planner \uD83D\uDE2C tap to fix</button>'}<p class="small mute" style="margin-top:14px">The planner works on your phone and sends nothing to Reset.${SR ? ' If you use Talk, your browser\u2019s speech service turns your voice into text.' : ' You can use the microphone on your keyboard to speak.'}</p>`);
+  }
+  function showDraft() {
+    const out = $('#planout'), n = draft.length;
+    out.innerHTML = n ? `<h3 class="q">Here\u2019s your day</h3><div class="list">${draft.map((x, i) => `<div class="item a-${x.area}"><div class="task"><span class="at">${x.time ? L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>') : '--'}</span><span class="tx"><b>${esc(x.title)}</b><small>${x.locked ? '\uD83D\uDD12 PRO only. $1 a month' : x.full ? 'No free time left today' : x.had ? 'Already on your list' : x.clash ? `Overlaps ${esc(x.clash)}` : `${x.dur} min${x.days.length ? ', repeats' : x.date !== today() ? `, ${L.whenText(x, today())}` : ''}`}</small></span></div><button type="button" class="side" data-a="plan-drop" data-v="${i}" aria-label="Leave out ${esc(x.title)}">${ico('x')}</button></div>`).join('')}</div><button type="button" class="btn" style="margin-top:14px" data-a="plan-add">Add to my day</button>${pro() ? '' : '<button type="button" class="nag" data-a="nag">These times are basically random. Pro fits them properly, $1/mo!!</button>'}` : '';
+  }
+  function buildDraft(text) {
+    said = text; draft = L.planDay(S, text, today(), nowMin(), !pro()); $('#err').textContent = draft.length ? '' : 'Tell me at least one thing you\u2019re doing.'; showDraft();
+    if (draft.length) $('#planout').scrollIntoView({ block: 'start' });
+  }
+  function addDraft() {
+    const add = draft.filter(x => !x.had && !x.full && !x.locked && x.time).map(x => ({ id: uid('t'), title: x.title, time: x.time, days: [...x.days], area: x.area, ...(x.days.length ? { from: today() } : { date: x.date }) }));
+    if (!add.length) return toast('There\u2019s nothing new to add.');
+    const old = [...S.tasks]; S.tasks = [...S.tasks, ...add]; said = ''; save(); close(); tab = 'today'; sel = today(); render(true); toast(`${add.length} added to your day.`, () => { S.tasks = old; }); if (!pro()) nagSheet();
+  }
+  function talk(btn) {
+    if (rec) return rec.stop();
+    const box = $('#plantext'), base = box.value.trim(), label = t => { btn.setAttribute('aria-pressed', t); $('span', btn).textContent = t ? 'Listening. Tap to stop' : 'Talk'; };
+    rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = e => { box.value = `${base}${base ? ', ' : ''}${[...e.results].map(r => r[0].transcript.trim()).join(', ')}`.slice(0, 600); };
+    rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast(e.error === 'not-allowed' ? 'Allow the microphone to talk, or type instead.' : 'Couldn\u2019t hear you. Type it, or use your keyboard\u2019s microphone.'); };
+    rec.onend = () => { rec = null; if (btn.isConnected) label(false); };
+    try { rec.start(); label(true); } catch (_) { rec = null; toast('Talking isn\u2019t available here. Use your keyboard\u2019s microphone.'); }
   }
   function nudge() {
     const card = (act, t, d, later) => `<div class="card nudge"><b>${t}</b><p class="mute">${d}</p><div class="acts2"><button class="link" data-a="${act}">${act === 'ask-age' ? 'Answer' : act === 'sign-in' ? 'Sign in' : 'Make an account'}</button>${later ? '<button class="link quiet" data-a="later">Not now</button>' : ''}</div></div>`;
@@ -384,7 +439,7 @@
     const back = new URLSearchParams(location.search).get('plus');
     if (back) { S.me.plusId = back; history.replaceState(null, '', location.pathname); }
     if (!S.me.plusId) return;
-    try { const { plus } = await plusCall({ op: 'status', session: S.me.plusId }); const had = S.me.plus; S.me.plus = plus; save(); if (had !== plus) render(); if (back && plus) toast('Reset Plus is on. Thank you.'); }
+    try { const { plus, planner } = await plusCall({ op: 'status', session: S.me.plusId }); const had = `${S.me.plus}${S.me.planner}`; S.me.lapsed = !(plus || planner) && (S.me.lapsed || had.includes('true')); S.me.plus = plus; S.me.planner = !!planner; save(); if (had !== `${S.me.plus}${S.me.planner}`) render(); if (back && (plus || planner)) toast(plus ? 'Reset Plus is on. Thank you.' : 'Planner Pro is on. Thank you.'); }
     catch (_) { /* offline or not set up: keep what we last knew */ }
   }
   function plusSheet() {
@@ -405,14 +460,14 @@
 
   /* ---------- sheets ---------- */
   function open(title, html) {
-    clearInterval(timer); timer = null;
+    clearInterval(timer); timer = null; delete sheet.dataset.nag;
     sheet.innerHTML = `<div class="sh"><div class="sh-top"><h2 id="sheet-title" tabindex="-1">${esc(title)}</h2><button class="icon-btn" data-a="close" aria-label="Close">${ico('x')}</button></div>${html}</div>`;
     if (!sheet.open) sheet.showModal(); if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ''); sheet.scrollTop = 0; $('#sheet-title').focus({ preventScroll: true });
   }
   const close = () => { if (sheet.open) sheet.close(); };
   addEventListener('popstate', () => { if (sheet.open && !(history.state && history.state.sheet)) close(); });
-  sheet.addEventListener('close', () => { if (sheet.open) return; if (history.state && history.state.sheet) history.back(); clearInterval(timer); timer = null; releaseWake(); cook = null; if (['schedule', 'fit'].includes(editing) && S.me.ready) { syncPlan(); save(); } editing = null; render(); });
-  sheet.addEventListener('click', e => { if (e.target === sheet) close(); });
+  sheet.addEventListener('close', () => { if (sheet.open) return; if (rec) rec.stop(); if (history.state && history.state.sheet) history.back(); clearInterval(timer); timer = null; releaseWake(); cook = null; if (['schedule', 'fit'].includes(editing) && S.me.ready) { syncPlan(); save(); } editing = null; render(); });
+  sheet.addEventListener('click', e => { if (e.target === sheet && !sheet.dataset.nag) close(); });
   function countdown(total, onTick, onEnd) { clearInterval(timer); const end = Date.now() + total * 1000, f = () => { const r = Math.max(0, Math.ceil((end - Date.now()) / 1000)); onTick(r); if (!r) { clearInterval(timer); timer = null; onEnd(); } }; timer = setInterval(f, 250); f(); }
   const ms = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, localDT = d => `${L.key(d)}T${L.hhmm(d.getHours() * 60 + d.getMinutes())}`;
   let editing = null; /* a settings page that redraws itself when a choice changes */
@@ -453,6 +508,8 @@
     unpick: e => { S.struggles = S.struggles.filter(x => x.id !== e.dataset.id); save(); render(); },
     keep: e => { const id = e.dataset.id; if (off[id]) delete off[id]; else off[id] = 1; render(); },
     role: e => { S.me.role = e.dataset.v; save(); redraw(); }, 'me-day': e => { S.me.days = toggle(S.me.days, +e.dataset.v).sort(); save(); redraw(); },
+    'pick-quit': () => quitSheet(), 'set-quit': e => { const v = e.dataset.v; S.quit.what = v; save(); if (v === 'other') return page('quit'); close(); render(); toast(`Now showing ${quitName()}.`); },
+    planner: () => plannerSheet(), nag: () => nagSheet(), 'nag-x': e => { const left = e.dataset.left - 1; if (!left) return close(); e.dataset.left = left; e.textContent = left === 2 ? 'nope' : 'once more'; e.style.transform = left === 2 ? 'translate(-18px, 14px) rotate(-14deg)' : 'translate(-46px, -4px) rotate(11deg)'; e.setAttribute('aria-label', `Close, tap ${left} more`); }, 'nag-no': () => { close(); toast('Okay. The basic planner will remember this.'); }, talk: e => talk(e), 'plan-drop': e => { draft.splice(+e.dataset.v, 1); showDraft(); }, 'plan-add': () => addDraft(),
     'quit-what': e => { S.quit.what = e.dataset.v; save(); redraw(); }, 'quit-plan': e => { S.quit.plan = e.dataset.v; save(); redraw(); },
     'fit-place': e => { S.fit.place = e.dataset.v; slide = 0; save(); redraw(); }, 'fit-level': e => { S.fit.level = e.dataset.v; save(); redraw(); }, 'fit-day': e => { S.fit.days = toggle(S.fit.days, +e.dataset.v).sort(); save(); redraw(); },
     avoid: e => { S.food.avoid = toggle(S.food.avoid, e.dataset.v); save(); redraw(); }, protein: () => { S.food.protein = !S.food.protein; save(); redraw(); }, people: e => { S.food.people = Math.min(8, Math.max(1, S.food.people + +e.dataset.v)); save(); redraw(); },
@@ -563,6 +620,7 @@
   document.addEventListener('submit', e => {
     e.preventDefault(); const f = new FormData(e.target), id = e.target.id, val = n => String(f.get(n) || '').trim(), err = m => { $('#err').textContent = m; };
     const when = () => { const t = new Date(f.get('ts')).getTime(); if (!Number.isFinite(t)) { err('Pick a date and time.'); return null; } if (t > Date.now() + 60000) { err('That time is in the future.'); return null; } return Math.min(t, Date.now()); };
+    if (id === 'planform') { if (rec) rec.stop(); buildDraft(f.get('q')); }
     if (id === 'quick') addQuick(f.get('q'));
     if (id === 'ownform') { const t = val('own'); if (!t) return; const x = { id: uid('s'), kind: 'own', title: t, when: '', then: '', log: [] }; S.struggles.push(x); save(); if (S.me.ready) struggleSheet(x); else { render(); $('#ownform input').focus({ preventScroll: true }); } }
     if (id === 'strform') { const x = find(e.target.dataset.id); if (x.kind === 'own' && val('title')) x.title = val('title'); x.when = val('when').replace(/^when\s+/i, '').replace(/[.,]+$/, ''); x.then = val('then').replace(/[.,]+$/, ''); save(); close(); toast('Plan saved.'); }
@@ -603,7 +661,7 @@
   document.addEventListener('paste', e => { if (!e.target.closest || !e.target.closest('#quick')) return; const t = e.clipboardData.getData('text'); if (L.parseMany(t, base()).length > 1 && /\n/.test(t.trim())) { e.preventDefault(); addQuick(t); } });
   document.addEventListener('change', async e => {
     const t = e.target, q = t.dataset.q;
-    if (t.dataset.c === 'free-sub') { const v = t.value; if (v === 'other') { S.quit.what = 'other'; save(); page('quit'); } else { S.quit.what = v; save(); render(true); } return; }
+    
     if (t.dataset.t && t.value) { if (t.dataset.t === 'fit') S.fit.time = t.value; else S.me[t.dataset.t] = t.value; save(); }
     if (q === 'stepFrom') { S.quit.stepFrom = Math.min(60, Math.max(1, Math.round(Number(t.value)) || 6)); t.value = S.quit.stepFrom; save(); } if (q === 'stepDays') { S.quit.stepDays = Number(t.value); save(); } if (q === 'startDate' && t.value) { S.quit.startDate = t.value; save(); } if (q === 'cost') { S.quit.cost = Math.min(10000, Math.max(0, Number(t.value) || 0)); save(); }
     if (t.dataset.weight) { S.weights[t.dataset.weight] = Math.max(0, Number(t.value) || 0); save(); }

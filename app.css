@@ -164,14 +164,11 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:580px;max-heig
 .plus-feats{margin:18px 0 20px;display:grid;gap:12px}.plus-feats li{display:flex;align-items:center;gap:12px;font-weight:550}.plus-feats svg{width:20px;height:20px;flex:none;color:var(--a);stroke-width:2.8}
 .plus-plans{display:grid;gap:12px}.plus-plan{text-align:left;border-radius:var(--r2);padding:16px 18px;border:2px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:2px;min-height:64px;position:relative}.plus-plan b{font-size:1.15rem}.plus-plan small{color:var(--mute)}.plus-plan.best{border-color:var(--a)}.plus-tag{position:absolute;top:-10px;left:16px;background:var(--a);color:var(--on-a);font-size:.72rem;font-weight:650;padding:3px 10px;border-radius:999px}.plus-on{text-align:center}.badge-plus{color:var(--on-a);background:var(--a)}
 
-/* quit substance picker in the Support header */
-.subpick{position:relative;display:inline-block}.subpick select{-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.18);color:#fff;border:0;font:inherit;font-weight:750;border-radius:13px;padding:1px 30px 1px 11px;max-width:100%;cursor:pointer}.subpick::after{content:"";position:absolute;right:13px;top:46%;width:8px;height:8px;border-right:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:translateY(-50%) rotate(45deg);pointer-events:none}.subpick select option{color:var(--ink);background:var(--card)}
 
 @media (max-width:360px){#tabs{padding-left:0;padding-right:0}#tabs button{font-size:.66rem}.tb.d b{font-size:5rem}.cal{gap:2px}.cook-step{font-size:1.35rem}.hero h1{font-size:1.7rem}.acts-top{gap:4px}.meal .acts .link{min-width:0}}
 @media (prefers-reduced-motion:no-preference){.pop .dot{animation:pop .3s ease-out}@keyframes pop{40%{transform:scale(1.25)}}dialog[open]{animation:up .26s cubic-bezier(.32,.72,0,1)}@keyframes up{from{transform:translateY(40px);opacity:0}}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (min-width:700px){.sky{margin-top:16px;border-radius:28px}dialog{margin:auto;border-radius:28px}}
-.sky:has(.subpick) h1{font-size:1.25rem}.sky:has(.subpick) .hero-top>div:first-child{align-self:center}
 .choose{grid-template-columns:minmax(0,1fr)}
 
 /* ---------- the photograph ---------- */
@@ -210,7 +207,6 @@ label.f input,label.f select,.add input{background:var(--card);border-color:var(
 
 /* pop-ups are the night sky, solid for reading */
 dialog{background:linear-gradient(170deg,var(--m2),var(--m3) 55%);color:#fff;border:1px solid var(--edge)}dialog .card,dialog .list,dialog .tile,dialog .switch,dialog .mealpick,dialog .plus-plan,dialog .yours,dialog label.f input,dialog label.f select,dialog .add input{background:rgba(255,255,255,.09);-webkit-backdrop-filter:none;backdrop-filter:none}
-.subpick select option{background:#14100F;color:#fff}
 @media (max-width:360px){.bignum b,.tb.d b{font-size:6.5rem}.hero h1,.sky h1{font-size:1.75rem}#tabs{left:6px;right:6px}}
 .sw-sky{background:#FFB45C}.sw-ocean{background:#7FD0E0}.sw-forest{background:#8AD6A4}.sw-berry{background:#FF9CC6}.sw-stone{background:#CBD5E3}
 .hero h1,.sky h1{font-size:2rem;font-weight:700}.sec>h2,.row-h h2{font-size:1.25rem}
@@ -227,3 +223,18 @@ dialog{background:linear-gradient(170deg,var(--m2),var(--m3) 55%);color:#fff;bor
 @media (max-width:420px){.cups{grid-template-columns:repeat(4,1fr)}}
 @media (max-width:360px){.cal{gap:1px;margin:0 -10px}}
 .cal button{position:relative;min-width:0}.cal .l3::after{content:"";position:absolute;left:50%;bottom:4px;width:5px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateX(-50%) rotate(45deg)}.cal .l1::after,.cal .l2::after{content:"";position:absolute;left:50%;bottom:5px;width:4px;height:4px;border-radius:2px;background:currentColor;transform:translateX(-50%)}
+/* quit substance picker: a pill in the title, a sheet of big rows */
+.sky:has(.subpick) h1{font-size:1.6rem;line-height:1.7}
+.subpick{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;max-width:100%;min-height:44px;padding:2px 14px 2px 18px;border-radius:999px;background:var(--card);border:1px solid var(--edge);color:var(--a);font-weight:700;overflow-wrap:anywhere;text-shadow:none;transition:var(--press)}
+.subpick svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.picklist{background:rgba(255,255,255,.07);border-radius:var(--r2);overflow:hidden}.pickrow{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:58px;padding:12px 18px;font-size:1.1rem;font-weight:600;text-align:left}.pickrow+.pickrow{border-top:1px solid var(--line)}.pickrow[aria-checked=true]{color:var(--a);background:color-mix(in srgb,var(--a) 12%,transparent)}.pickrow:active{transform:none;opacity:.7}
+/* day planner */
+.planner .badge{background:var(--a);color:var(--on-a);border-radius:50%;width:44px}.planner small{line-height:1.35}
+.brief{background:color-mix(in srgb,var(--a) 14%,transparent);border-radius:var(--r2);padding:14px 16px;font-weight:600}
+#plantext{margin-top:8px;font-size:1.05rem}.mic{margin-top:10px}.mic[aria-pressed=true]{background:var(--a);color:var(--on-a)}
+.list .task{cursor:default}
+/* the deliberately silly planner upsell */
+.nag{display:block;width:100%;margin-top:8px;padding:12px;border-radius:var(--r1);text-align:center;font-weight:800;color:#1D120A;background:linear-gradient(90deg,#FFE066,#FF8FB1,#8FE3FF,#FFE066);background-size:300% 100%;border:3px dashed #fff}
+.nagbox{text-align:center}.nagbig{font-size:6rem;font-weight:900;line-height:1;color:var(--a);transform:rotate(-6deg)}.nagbig small{font-size:1.4rem}.nagbox h3{font-size:1.5rem;margin:8px 0 0}.nagbox .plus-feats{text-align:left}.nagbtn{min-height:64px;font-size:1.15rem;font-weight:900}
+@media (prefers-reduced-motion:no-preference){.nag{animation:nag 1.6s linear infinite}@keyframes nag{to{background-position:300% 0}}.nagbig{animation:wob 1s ease-in-out infinite alternate}@keyframes wob{to{transform:rotate(6deg) scale(1.08)}}}
+.sh-top .icon-btn.nag-x{width:auto;min-width:44px;padding:0 10px;font-size:.75rem;font-weight:800;transition:transform .15s ease-out}
