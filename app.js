@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 10';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 11';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
@@ -199,8 +199,7 @@
     const late = next && L.rel(S, L.mins(next.time)) <= L.rel(S, nowMin()), goal = S.on.quit ? L.useGoal(S, k) : null, tip = S.struggles.length ? S.struggles[Math.abs(L.diffDays('2026-01-05', k)) % S.struggles.length] : null;
     const clear = isT && S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
     const body = `${clear === null ? '' : `<div class="bignum"><b>${clear}</b><span>${clear === 1 ? 'day' : 'days'}<br>clear</span></div>`}<div class="sum">${!p.total ? '<p>Nothing planned</p><b>Add one small thing below.</b>' : p.done === p.total ? '<p>All done</p><b>That\u2019s the whole list. Rest easy.</b>' : next ? `<button class="next" data-a="task" data-id="${esc(next.id)}" aria-label="Mark done: ${esc(next.title)}"><span class="dot">${ico('check')}</span><span><small>${late ? 'Now' : 'Next at ' + L.clock(L.mins(next.time))}</small><b>${esc(next.title)}</b></span></button>` : k < t ? '<p>Looking back</p><b>You can still check things off.</b>' : '<p>Coming up</p><b>Plan it now, relax later.</b>'}${p.total ? `<small>${p.done} of ${p.total} done</small>` : ''}</div>`;
-    return hero(isT ? `${hi}${S.me.name ? ',<br>' + esc(S.me.name) : ''}` : fmt(k, { weekday: 'long' }), longDay(k), body) + dayStrip() + `<div class="pad">
-      ${isT ? `<section class="sec first">${planCard()}</section>` : ''}
+    return hero(isT ? 'Today' : fmt(k, { weekday: 'long' }), longDay(k), isT ? coachCard() + body : body) + dayStrip() + `<div class="pad">
       ${isT ? nudge() : ''}
       ${goal !== null ? `<button class="card row" data-a="tab" data-t="support"><span class="badge">${ico('shield')}</span><span class="tx"><b>${goal === 0 ? `Today: no ${esc(quitName())}` : `Today: ${goal} at most`}</b><small>${goalLine(k, goal)}</small></span>${ico('right')}</button>` : ''}
       ${parts.map(([n, l]) => `<section class="sec"><h2>${n}</h2><div class="list">${l.map(x => (isT && next && x.id === next.id && !late ? '<div class="nowline">Now</div>' : '') + taskRow(k, x)).join('')}</div></section>`).join('') || `<section class="sec"><div class="card empty"><b>A clear day</b><p class="mute">Tap an idea to add it.</p>${chips('idea', Object.values(D.IDEAS).map(x => [x[Math.abs(L.diffDays('2026-01-05', k)) % 3]]).map(([x]) => [x, x]), () => false, 'Ideas')}</div></section>`}
@@ -219,26 +218,22 @@
     const say = t => `${esc(t.title)} at ${L.clock(L.mins(t.time))}`, late = left.length - ahead.length;
     return `${ahead.length ? `Next is ${say(ahead[0])}${ahead[1] ? `, then ${say(ahead[1])}` : ''}.` : 'Nothing else is timed for today.'}${late ? ` ${late} earlier ${late === 1 ? 'thing is' : 'things are'} still open.` : ''}`;
   }
-  const pro = () => !!(S.me.planner || S.me.plus);
-  const planCard = () => `<button class="card row planner" data-a="planner"><span class="badge">${ico('mic')}</span><span class="tx"><b>Plan my day</b><small>${briefing()}</small></span>${ico('right')}</button>${pro() ? '' : `<button class="nag" data-a="nag">${S.me.lapsed ? 'YOU LEFT \uD83D\uDC94 enjoy your bread crumbs. Come back, $1' : '\u2728 PLANNER PRO \u2728 only $1 a month!!'}</button>`}`;
-  /* Loud on purpose. Always closable, and never anywhere near help in a hard moment. */
-  const NAGS = ['Your day is BEGGING for Pro', 'Three things?? That\u2019s it??', 'Imagine using your VOICE', 'A dollar. One. Single. Dollar.', 'The free planner is trying its best (it isn\u2019t much)'];
-  let nags = 0;
+  const RANK = { '': 0, zen: 1, waterfall: 2, summit: 3 }, rank = () => RANK[S.me.tier] || 0, pro = () => rank() > 0;
+  /* A calm offer. The X only answers on the third tap. The back button still closes it. */
   function nagSheet() {
-    open('WAIT!!', `<div class="nagbox"><p class="nagbig">$1<small>/month</small></p><h3>${S.me.lapsed ? 'You LEFT?? After everything?' : NAGS[nags++ % NAGS.length]}</h3><ul class="plus-feats"><li>${ico('check')}<span>Talk instead of typing</span></li><li>${ico('check')}<span>Unlimited things, not three</span></li><li>${ico('check')}<span>Actually fits them around your day</span></li></ul><button class="btn nagbtn" data-a="plus-buy" data-v="planner">YES!! TAKE MY DOLLAR</button><button class="link quiet" data-a="nag-no">no thanks, I enjoy suffering</button></div>`);
-    /* The X takes three taps. The link below and the back button still close it straight away. */
-    sheet.dataset.nag = '1'; const x = $('[data-a=close]', sheet); x.dataset.a = 'nag-x'; x.dataset.left = 3; x.classList.add('nag-x'); x.setAttribute('aria-label', 'Close, tap 3 times');
+    plusSheet();
+    sheet.dataset.nag = '1'; const x = $('[data-a=close]', sheet); x.dataset.a = 'nag-x'; x.dataset.left = 3; x.classList.add('nag-x');
   }
   let cried = '';
   function plannerSheet() {
     /* once a day, someone who cancelled gets the sad version before the planner */
     if (S.me.lapsed && !pro() && cried !== today()) { cried = today(); return nagSheet(); }
     draft = [];
-    open('Plan my day', `<p class="brief">${briefing()}</p><form id="planform"><label class="f" for="plantext">What are you doing today?</label><textarea id="plantext" name="q" rows="4" maxlength="600" placeholder="Work 9 to 5, gym after work, call mom tonight">${esc(said)}</textarea>${!pro() ? `<button type="button" class="btn soft mic" data-a="nag">${ico('mic')}<span>\uD83D\uDD12 Talk (PRO, $1/mo)</span></button>` : SR ? `<button type="button" class="btn soft mic" data-a="talk" aria-pressed="false">${ico('mic')}<span>Talk</span></button>` : ''}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">Fit it into my day</button></form><div id="planout" aria-live="polite"></div>${pro() ? '' : '<button type="button" class="nag" data-a="nag">You\u2019re on the BASIC planner \uD83D\uDE2C tap to fix</button>'}<p class="small mute" style="margin-top:14px">The planner works on your phone and sends nothing to Reset.${SR ? ' If you use Talk, your browser\u2019s speech service turns your voice into text.' : ' You can use the microphone on your keyboard to speak.'}</p>`);
+    open('Plan my day', `<p class="brief">${briefing()}</p><form id="planform"><label class="f" for="plantext">What are you doing today?</label><textarea id="plantext" name="q" rows="4" maxlength="600" placeholder="Work 9 to 5, gym after work, call mom tonight">${esc(said)}</textarea>${!pro() ? `<button type="button" class="btn soft mic" data-a="nag">${ico('mic')}<span>Talk (Zen)</span></button>` : SR ? `<button type="button" class="btn soft mic" data-a="talk" aria-pressed="false">${ico('mic')}<span>Talk</span></button>` : ''}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">Fit it into my day</button></form><div id="planout" aria-live="polite"></div>${pro() ? '' : '<button type="button" class="nag" data-a="nag">You\u2019re on the basic planner. See plans</button>'}<p class="small mute" style="margin-top:14px">The planner works on your phone and sends nothing to Reset.${SR ? ' If you use Talk, your browser\u2019s speech service turns your voice into text.' : ' You can use the microphone on your keyboard to speak.'}</p>`);
   }
   function showDraft() {
     const out = $('#planout'), n = draft.length;
-    out.innerHTML = n ? `<h3 class="q">Here\u2019s your day</h3><div class="list">${draft.map((x, i) => `<div class="item a-${x.area}"><div class="task"><span class="at">${x.time ? L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>') : '--'}</span><span class="tx"><b>${esc(x.title)}</b><small>${x.locked ? '\uD83D\uDD12 PRO only. $1 a month' : x.full ? 'No free time left today' : x.had ? 'Already on your list' : x.clash ? `Overlaps ${esc(x.clash)}` : `${x.dur} min${x.days.length ? ', repeats' : x.date !== today() ? `, ${L.whenText(x, today())}` : ''}`}</small></span></div><button type="button" class="side" data-a="plan-drop" data-v="${i}" aria-label="Leave out ${esc(x.title)}">${ico('x')}</button></div>`).join('')}</div><button type="button" class="btn" style="margin-top:14px" data-a="plan-add">Add to my day</button>${pro() ? '' : '<button type="button" class="nag" data-a="nag">These times are basically random. Pro fits them properly, $1/mo!!</button>'}` : '';
+    out.innerHTML = n ? `<h3 class="q">Here\u2019s your day</h3><div class="list">${draft.map((x, i) => `<div class="item a-${x.area}"><div class="task"><span class="at">${x.time ? L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>') : '--'}</span><span class="tx"><b>${esc(x.title)}</b><small>${x.locked ? 'Included with Zen' : x.full ? 'No free time left today' : x.had ? 'Already on your list' : x.clash ? `Overlaps ${esc(x.clash)}` : `${x.dur} min${x.days.length ? ', repeats' : x.date !== today() ? `, ${L.whenText(x, today())}` : ''}`}</small></span></div><button type="button" class="side" data-a="plan-drop" data-v="${i}" aria-label="Leave out ${esc(x.title)}">${ico('x')}</button></div>`).join('')}</div><button type="button" class="btn" style="margin-top:14px" data-a="plan-add">Add to my day</button>${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}` : '';
   }
   function buildDraft(text) {
     said = text; draft = L.planDay(S, text, today(), nowMin(), !pro()); $('#err').textContent = draft.length ? '' : 'Tell me at least one thing you\u2019re doing.'; showDraft();
@@ -257,6 +252,70 @@
     rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast(e.error === 'not-allowed' ? 'Allow the microphone to talk, or type instead.' : 'Couldn\u2019t hear you. Type it, or use your keyboard\u2019s microphone.'); };
     rec.onend = () => { rec = null; if (btn.isConnected) label(false); };
     try { rec.start(); label(true); } catch (_) { rec = null; toast('Talking isn\u2019t available here. Use your keyboard\u2019s microphone.'); }
+  }
+  /* The coach: the first thing on Today. It runs on the phone, and nothing you type is sent anywhere. */
+  let chat = [], chatDay = '';
+  const said_ = (me, html) => chat.push({ me, html });
+  function greeting() {
+    const h = new Date().getHours(), t = today(), clear = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null, y = L.progress(S, L.addDays(t, -1), t);
+    const hi = `Hi${S.me.name ? ' ' + esc(S.me.name) : ''}.`;
+    const streak = clear === null ? '' : clear ? ` ${clear} ${clear === 1 ? 'day' : 'days'} without ${esc(quitName())}. Keep it going.` : ` Today is day one without ${esc(quitName())}. That counts.`;
+    const back = y.total ? ` Yesterday you did ${y.done} of ${y.total}.` : '';
+    const hard = rank() >= 2 ? L.hardHour(S) : null, warn = hard !== null && (hard - h + 24) % 24 <= 3 && hard !== h ? ` Around ${L.clock(hard * 60)} is usually hard for you. Want something lined up before then?` : '';
+    return `${hi}${streak}${warn}${h >= 18 ? ' How did today go?' : back || ' What\u2019s your day look like?'}`;
+  }
+  const coachChips = () => `<div class="coach-chips">${[['Plan my day', 'planner'], ['I\u2019m craving', 'coach-crave'], ['What\u2019s next?', 'coach-next'], ['How am I doing?', 'coach-progress'], ['Rescue my day', 'rescue']].map(([l, a]) => `<button type="button" data-a="${a}">${l}</button>`).join('')}</div>`;
+  const coachInput = id => `<form id="${id}" class="coach-input"><input name="q" maxlength="300" placeholder="What are you doing today?" aria-label="Message your coach" autocomplete="off" enterkeyhint="send"><button aria-label="Send">${ico('right')}</button></form>`;
+  const coachCard = () => `<section class="coach" aria-label="Your coach"><div class="coach-head"><span class="coach-face">${ico('sun')}</span><span><b>Your coach</b><small>Plans your day and checks in</small></span></div><p class="bubble">${greeting()}</p><p class="bubble">${briefing()}</p>${coachChips()}${coachInput('coachform')}</section>`;
+  /* AI replies are off until turned on: they are the one thing here that leaves the phone. Safety replies never do. */
+  const aiOk = () => S.me.age >= 13;
+  const aiOffer = () => S.me.ai || !aiOk() ? '' : `<div class="card aioffer"><b>Turn on AI replies?</b><p class="small mute">What you type to the coach, your task names for today and your days clear go to Cloudflare\u2019s AI to write a reply. Cloudflare says it doesn\u2019t keep them or train on them. Free: 5 replies a day, 30 a month.</p><button type="button" class="btn" data-a="ai-on">Turn on</button></div>`;
+  function coachContext() {
+    const k = today(), c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
+    return [`Time now: ${L.clock(nowMin())}`, c === null ? '' : `Days without ${quitName()}: ${c}`, `Today: ${L.tasksFor(S, k).slice(0, 12).map(t => `${L.clock(L.mins(t.time))} ${t.title}${isDone(k, t.id) ? ' (done)' : ''}`).join('; ') || 'nothing planned'}`].filter(Boolean).join('\n').slice(0, 700);
+  }
+  async function askAI(text, m) {
+    try {
+      const r = await fetch(SYNC + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msg: text.slice(0, 300), ctx: coachContext(), ...(pro() && S.me.plusId ? { session: S.me.plusId } : {}) }), ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}) });
+      if (r.status === 429) { const d = await r.json().catch(() => ({})); m.html = `${d.why === 'month' ? `You\u2019ve used this month\u2019s ${({ zen: 150, waterfall: 400, summit: 1000 })[d.tier] || 30} AI replies.` : d.why === 'day' ? `You\u2019ve used today\u2019s ${({ zen: 10, waterfall: 20, summit: 50 })[d.tier] || 5} AI replies. More tomorrow.` : 'AI replies are full for today.'} I can still plan, check in and help with cravings.`; }
+      else if (!r.ok) throw new Error('ai');
+      else { const d = await r.json(); m.html = `${esc(d.reply)}<small class="ai-tag">AI reply. It can be wrong.${Number.isInteger(d.left) ? ` ${d.left} left this month, ${d.today} today.` : ''}</small>`; }
+    } catch (_) { m.html = 'I couldn\u2019t reach the AI just now. I can still plan, check in and help with cravings.'; }
+    if (sheet.open && $('.chat', sheet)) coachSheet();
+  }
+  function coachSheet() {
+    if (chatDay !== today()) { chat = []; chatDay = today(); }
+    open('Your coach', `${aiOffer()}<div class="chat" role="log">${chat.map(m => `<div class="bubble${m.me ? ' me' : ''}">${m.html}</div>`).join('') || `<div class="bubble">${greeting()}</div>`}</div>${coachChips()}${coachInput('coachchat')}<p class="small mute" style="margin-top:10px">${S.me.ai ? 'An automated coach, not a person or a therapist. AI replies are on. <button type="button" class="link" data-a="ai-off">Turn off</button>' : 'An automated planner, not a person or a therapist. It runs on your phone and sends nothing.'}</p>`);
+    const last = $('.chat .bubble:last-child', sheet); if (last) last.scrollIntoView({ block: 'nearest' });
+  }
+  function coachReply(text) {
+    const k = today(), act = (a, l, v = '') => `<button type="button" class="btn soft" data-a="${a}" data-v="${v}">${l}</button>`, intent = L.coachIntent(text);
+    if (intent === 'crisis') return `I\u2019m really glad you said it. You deserve a real person right now, not an app. Call or text <b>988</b> in the US, or your local emergency number. It\u2019s free, day and night.<a class="btn" href="tel:988">Call 988</a>`;
+    if (intent === 'slip') return `Thanks for being honest. A slip doesn\u2019t erase the days before it, and the next choice still counts.${act('log-use', 'Log it')}${act('hard', 'Help me right now')}`;
+    if (intent === 'craving') return `I\u2019m here. Cravings peak and then pass. Let\u2019s get through the next few minutes together.<button type="button" class="btn" data-a="hard">Start now</button>`;
+    if (intent === 'progress') { const run = L.streak(S, k), p = L.progress(S, k, k), c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null; return `${c === null ? '' : `${c} ${c === 1 ? 'day' : 'days'} without ${esc(quitName())}. `}${p.total ? `${p.done} of ${p.total} done today. ` : ''}${run ? `${run} good ${run === 1 ? 'day' : 'days'} in a row.` : 'One good day starts the run.'}`; }
+    if (intent === 'next') { const l = L.tasksFor(S, k).filter(x => !isDone(k, x.id)); return l.length ? `Here\u2019s what\u2019s left:<ul>${l.map(x => `<li><b>${L.clock(L.mins(x.time))}</b> ${esc(x.title)}</li>`).join('')}</ul>` : briefing(); }
+    if (intent === 'done') {
+      const words = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 2 && !['done', 'did', 'finished', 'completed', 'just', 'with', 'the', 'and', 'have'].includes(w));
+      const hit = L.tasksFor(S, k).find(x => !isDone(k, x.id) && words.some(w => x.title.toLowerCase().includes(w)));
+      if (!hit) { const was = L.tasksFor(S, k).find(x => isDone(k, x.id) && words.some(w => x.title.toLowerCase().includes(w))); return was ? `<b>${esc(was.title)}</b> is already ticked off. Nice.` : 'Nice. I couldn\u2019t find that on today\u2019s list, so tick it below if it\u2019s there.'; }
+      setDone(k, hit.id, true); save(); const left = L.tasksFor(S, k).filter(x => !isDone(k, x.id)).length;
+      return `Ticked off <b>${esc(hit.title)}</b>. ${left ? `${left} to go.` : 'That\u2019s the whole list.'}`;
+    }
+    if (intent === 'talk') return S.me.ai ? '' : 'I can plan your day, check in and help with cravings. Turn on AI replies above if you want to chat.';
+    if (intent === 'hello') return 'Tell me what you\u2019re doing today and I\u2019ll build it into your routine.';
+    draft = L.planDay(S, text, k, nowMin(), !pro());
+    if (!draft.length) return 'Tell me one thing you\u2019re doing today, like \u201cgym at 5\u201d.';
+    const lines = draft.map(x => `<li><b>${x.time ? L.clock(L.mins(x.time)) : '\u2013'}</b> ${esc(x.title)}${x.locked ? ' <small>(Zen)</small>' : x.had ? ' <small>(already on)</small>' : x.full ? ' <small>(no room)</small>' : ''}</li>`).join('');
+    return `Here\u2019s how I\u2019d fit that in:<ul>${lines}</ul>${draft.some(x => x.time && !x.had && !x.locked) ? '<button type="button" class="btn" data-a="plan-add">Add to my day</button>' : ''}${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}`;
+  }
+  function coachSay(text) {
+    if (!text.trim()) return;
+    if (chatDay !== today()) { chat = []; chatDay = today(); }
+    if (!chat.length) said_(false, greeting());
+    said_(true, esc(text));
+    const kind = L.coachIntent(text), useAI = S.me.ai && aiOk() && (kind === 'talk' || kind === 'hello');
+    said_(false, useAI ? '\u2026' : coachReply(text)); render(); coachSheet(); if (useAI) askAI(text, chat[chat.length - 1]);
   }
   function nudge() {
     const card = (act, t, d, later) => `<div class="card nudge"><b>${t}</b><p class="mute">${d}</p><div class="acts2"><button class="link" data-a="${act}">${act === 'ask-age' ? 'Answer' : act === 'sign-in' ? 'Sign in' : 'Make an account'}</button>${later ? '<button class="link quiet" data-a="later">Not now</button>' : ''}</div></div>`;
@@ -421,7 +480,7 @@
     requestWake();
   }
 
-  const isPlus = () => !PAYWALL || !!S.me.plus;
+  const isPlus = () => !PAYWALL || rank() >= 2;
   /* Payment happens on Stripe's own page. We only keep the checkout id, to ask whether it is still paid. */
   async function plusCall(body) {
     const r = await fetch(SYNC + '/plus', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -439,12 +498,18 @@
     const back = new URLSearchParams(location.search).get('plus');
     if (back) { S.me.plusId = back; history.replaceState(null, '', location.pathname); }
     if (!S.me.plusId) return;
-    try { const { plus, planner } = await plusCall({ op: 'status', session: S.me.plusId }); const had = `${S.me.plus}${S.me.planner}`; S.me.lapsed = !(plus || planner) && (S.me.lapsed || had.includes('true')); S.me.plus = plus; S.me.planner = !!planner; save(); if (had !== `${S.me.plus}${S.me.planner}`) render(); if (back && (plus || planner)) toast(plus ? 'Reset Plus is on. Thank you.' : 'Planner Pro is on. Thank you.'); }
+    try { const { tier } = await plusCall({ op: 'status', session: S.me.plusId }); const had = S.me.tier; S.me.lapsed = !tier && (S.me.lapsed || !!had); S.me.tier = RANK[tier] ? tier : ''; save(); if (had !== S.me.tier) render(); if (back && S.me.tier) toast('Your plan is on. Thank you.'); }
     catch (_) { /* offline or not set up: keep what we last knew */ }
   }
+  /* Only things that work today are listed. */
+  const TIERS = [
+    ['zen', 'Zen', '1.99', 'The planner, properly', ['Talk instead of typing', 'Your whole day at once, fitted around work and sleep', '150 AI replies a month, 10 a day']],
+    ['waterfall', 'Waterfall', '8.99', 'For days that go wrong', ['Everything in Zen', 'A much bigger AI model, 400 replies a month', 'Rescue my day: moves what you missed into free time', 'A heads-up before your usual hard hour', 'Meals, recipes, groceries and workouts']],
+    ['summit', 'Summit', '19.99', 'The most AI', ['Everything in Waterfall', '1,000 replies a month, 50 a day', 'Longer, more detailed answers']]
+  ];
   function plusSheet() {
-    const active = !!S.me.plus, feat = t => `<li>${ico('check')}<span>${t}</span></li>`;
-    open('Reset Plus', `<div class="plus-top"><span class="plus-badge">${ico('leaf')}</span><h2>Make your routine easier to keep</h2><p class="lead">Reset stays free for your plan, progress, and support in hard moments. Plus adds the tools that help with everyday follow-through.</p></div><ul class="plus-feats">${feat('Weekly meal plans with recipes and grocery lists')}${feat('Training-day workouts with guided exercises')}${feat('Personalized routines and longer progress summaries')}</ul>${active ? `<div class="card plus-on"><b>You\u2019re on Reset Plus</b><p class="mute">Thanks for supporting Reset.</p></div>` : `<div class="plus-plans"><button class="plus-plan best" data-a="plus-buy" data-v="year"><span class="plus-tag">Save 50% · 7-day free trial</span><b>$29.99 / year</b><small>Then $29.99 billed annually · about $2.50/month</small></button><button class="plus-plan" data-a="plus-buy" data-v="month"><b>$4.99 / month</b><small>Billed monthly · cancel anytime</small></button></div><p class="small mute" style="text-align:center;margin-top:12px">The yearly trial renews at $29.99/year unless cancelled before it ends. You\u2019ll confirm the purchase with Stripe before any charge.</p><p class="small mute" style="text-align:center;margin-top:8px">No paywall blocks crisis support or your core plan.</p>`}${S.me.plusId ? '<button class="btn soft" style="margin-top:14px" data-a="plus-manage">Manage or cancel</button>' : ''}`);
+    const card = ([id, name, price, line, feats]) => { const mine = S.me.tier === id; return `<article class="tier${id === 'waterfall' ? ' best' : ''}"><div class="tier-head"><h3>${name}</h3><p><b>$${price}</b> a month</p></div><p class="mute">${line}</p><ul class="plus-feats">${feats.map(f => `<li>${ico('check')}<span>${f}</span></li>`).join('')}</ul>${mine ? '<p class="tier-mine">Your plan</p>' : pro() ? `<button class="btn soft" data-a="plus-manage">Change to ${name}</button>` : `<button class="btn${id === 'waterfall' ? '' : ' soft'}" data-a="plus-buy" data-v="${id}">Get ${name}</button>`}</article>`; };
+    open('Plans', `<p class="lead" style="margin-top:0">${S.me.lapsed ? 'Your plan has ended. The free app is still yours.' : 'Your plan, streak and help in a hard moment are always free.'}</p>${TIERS.map(card).join('')}${S.me.plusId ? '<button class="btn soft" data-a="plus-manage">Manage or cancel</button>' : ''}<p class="small mute" style="margin-top:12px">Free includes 5 AI replies a day, 30 a month. Cancel any time. The AI is not a therapist.</p>`);
   }
 
   /* ---------- Progress ---------- */
@@ -473,7 +538,7 @@
   let editing = null; /* a settings page that redraws itself when a choice changes */
   const PAGES = {
     schedule: ['My schedule', () => scheduleFields() + '<p class="small mute" style="margin-top:14px">Saving moves your get up, leaving and bedtime tasks to match.</p>'], fit: ['Workouts', fitFields], food: ['Food', foodFields], quit: ['Quitting plan', quitFields],
-    data: ['What Reset stores', () => `<div class="card"><b>On this phone</b><p class="mute">Your plan, logs, mood and notes.</p></div><div class="card" style="margin-top:8px"><b>If you make an account</b><p class="mute">A locked copy that only your password or recovery code can open. The server also sees a scrambled form of your username, and your internet address to stop password guessing. It is deleted after two years unused.</p></div><div class="card" style="margin-top:8px"><b>If you buy Reset Plus</b><p class="mute">Stripe takes the payment. Reset keeps only a reference to check it is still paid.</p></div><p class="small mute" style="margin-top:14px">No ads, no tracking, and nothing is sold. To remove it all: delete your account under Account, then erase the app in Settings.</p>`],
+    data: ['What Reset stores', () => `<div class="card"><b>On this phone</b><p class="mute">Your plan, logs, mood and notes.</p></div><div class="card" style="margin-top:8px"><b>If you make an account</b><p class="mute">A locked copy that only your password or recovery code can open. The server also sees a scrambled form of your username, and your internet address to stop password guessing. It is deleted after two years unused.</p></div><div class="card" style="margin-top:8px"><b>If you turn on AI replies</b><p class="mute">Your coach messages, today\u2019s task names and your days clear go to Cloudflare\u2019s AI to write a reply. Replies are limited, so a scrambled form of your internet address, or of your subscription reference, is counted and wiped when the month ends. Off unless you turn it on.</p></div><div class="card" style="margin-top:8px"><b>If you buy Reset Plus</b><p class="mute">Stripe takes the payment. Reset keeps only a reference to check it is still paid.</p></div><p class="small mute" style="margin-top:14px">No ads, no tracking, and nothing is sold. To remove it all: delete your account under Account, then erase the app in Settings.</p>`],
     look: ['Look', () => `<h3 class="q">Color</h3>${themePick()}`],
     parts: ['What\u2019s in my app', () => sw('mod', 'quit', S.on.quit, 'Quitting tracker', 'A clock, daily goals and money saved.') + sw('mod', 'workout', S.on.workout, 'Workouts', 'Picked for you on your training days.') + sw('mod', 'meals', S.on.meals, 'Meals and groceries', 'Ideas that fit how you eat.') + (FAMILY ? sw('mod', 'family', S.on.family, 'Family', 'Shared chores, shopping and notes.') : '')]
   };
@@ -509,13 +574,20 @@
     keep: e => { const id = e.dataset.id; if (off[id]) delete off[id]; else off[id] = 1; render(); },
     role: e => { S.me.role = e.dataset.v; save(); redraw(); }, 'me-day': e => { S.me.days = toggle(S.me.days, +e.dataset.v).sort(); save(); redraw(); },
     'pick-quit': () => quitSheet(), 'set-quit': e => { const v = e.dataset.v; S.quit.what = v; save(); if (v === 'other') return page('quit'); close(); render(); toast(`Now showing ${quitName()}.`); },
-    planner: () => plannerSheet(), nag: () => nagSheet(), 'nag-x': e => { const left = e.dataset.left - 1; if (!left) return close(); e.dataset.left = left; e.textContent = left === 2 ? 'nope' : 'once more'; e.style.transform = left === 2 ? 'translate(-18px, 14px) rotate(-14deg)' : 'translate(-46px, -4px) rotate(11deg)'; e.setAttribute('aria-label', `Close, tap ${left} more`); }, 'nag-no': () => { close(); toast('Okay. The basic planner will remember this.'); }, talk: e => talk(e), 'plan-drop': e => { draft.splice(+e.dataset.v, 1); showDraft(); }, 'plan-add': () => addDraft(),
+    planner: () => plannerSheet(), rescue: () => {
+      if (rank() < 2) return nagSheet();
+      const k = today(), moved = L.rescueDay(S, k, nowMin());
+      if (chatDay !== k) { chat = []; chatDay = k; } if (!chat.length) said_(false, greeting()); said_(true, 'Rescue my day');
+      if (moved.length) { const d = day(k), old = d.at; d.at = { ...old, ...Object.fromEntries(moved.map(x => [x.id, x.time])) }; save(); render(); said_(false, `I moved what you missed into the time you have left:<ul>${moved.map(x => `<li><b>${L.clock(L.mins(x.time))}</b> ${esc(x.title)}</li>`).join('')}</ul>Start with the first one.`); }
+      else said_(false, 'Nothing to move. You\u2019re not behind, or there\u2019s no free time left today.');
+      coachSheet();
+    }, 'ai-on': () => { S.me.ai = true; save(); coachSheet(); }, 'ai-off': () => { S.me.ai = false; save(); coachSheet(); }, 'coach-crave': () => coachSay('I\u2019m craving'), 'coach-next': () => coachSay('What\u2019s next?'), 'coach-progress': () => coachSay('How am I doing?'), nag: () => nagSheet(), 'nag-x': e => { if (--e.dataset.left <= 0) close(); }, talk: e => talk(e), 'plan-drop': e => { draft.splice(+e.dataset.v, 1); showDraft(); }, 'plan-add': () => addDraft(),
     'quit-what': e => { S.quit.what = e.dataset.v; save(); redraw(); }, 'quit-plan': e => { S.quit.plan = e.dataset.v; save(); redraw(); },
     'fit-place': e => { S.fit.place = e.dataset.v; slide = 0; save(); redraw(); }, 'fit-level': e => { S.fit.level = e.dataset.v; save(); redraw(); }, 'fit-day': e => { S.fit.days = toggle(S.fit.days, +e.dataset.v).sort(); save(); redraw(); },
     avoid: e => { S.food.avoid = toggle(S.food.avoid, e.dataset.v); save(); redraw(); }, protein: () => { S.food.protein = !S.food.protein; save(); redraw(); }, people: e => { S.food.people = Math.min(8, Math.max(1, S.food.people + +e.dataset.v)); save(); redraw(); },
     mod: e => { const v = e.dataset.v; S.on[v] = !S.on[v]; if (v === 'quit' && S.me.ready) { if (S.on.quit && !has('quit')) S.struggles.push(newStruggle('quit')); if (S.on.quit && !S.quit.startDate) S.quit.startDate = today(); } if (S.me.ready) syncPlan(S.on[v] ? OWNS[v] : []); save(); redraw(); },
     theme: e => { S.me.theme = e.dataset.v; paint(); save(); redraw(); }, look: e => { S.me.look = e.dataset.v; paint(); save(); redraw(); }, still: () => { S.me.still = !S.me.still; save(); render(); redraw(); },
-    plus: () => plusSheet(), 'plus-buy': e => needAge(() => under(18) ? toast('Ask a parent or guardian to buy Reset Plus.') : plusGo({ op: 'checkout', plan: e.dataset.v }, 'checkout.stripe.com')), 'plus-manage': () => plusGo({ op: 'portal', session: S.me.plusId }, 'billing.stripe.com'),
+    plus: () => plusSheet(), 'plus-buy': e => needAge(() => under(18) ? toast('Ask a parent or guardian to buy a plan.') : plusGo({ op: 'checkout', plan: e.dataset.v }, 'checkout.stripe.com')), 'plus-manage': () => plusGo({ op: 'portal', session: S.me.plusId }, 'billing.stripe.com'),
     page: e => ['parts', 'schedule'].includes(e.dataset.v) ? gate(() => page(e.dataset.v), 'change this') : page(e.dataset.v), 'fit-edit': () => page('fit'), 'food-edit': () => page('food'), 'quit-edit': () => page('quit'),
     'page-done': () => { const bad = checkStep({ schedule: 'days', fit: 'extras', quit: 'quit' }[editing]); if (bad) { $('#err').textContent = bad; return; } close(); },
 
@@ -535,7 +607,7 @@
     'sign-out-yes': () => online(() => acct.signOut(), () => { close(); render(true); toast('Signed out. Your data is still here and saved to your account.'); }),
     'acct-del': () => gate(() => open('Delete your account?', '<p>This erases the saved copy for good. What\u2019s on this phone stays until you delete the app.</p><form id="delform"><label class="f">Password<input name="p" type="password" maxlength="100" autocomplete="current-password"></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:20px">Delete my account</button></form>'), 'delete the account'),
     later: () => { S.me.later = today(); save(); render(); }, 'ask-age': () => needAge(() => { close(); }), age: () => gate(() => ageSheet(), 'change the age'),
-    settings: () => { editing = null; open('Settings', `<button class="card row" style="margin:0 0 14px" data-a="account"><span class="badge">${ico('people')}</span><span class="tx"><b>${acct.on ? esc(acct.user) : 'Save your progress'}</b><small>${acct.on ? acctLine() : 'Make an account so nothing gets lost.'}</small></span>${ico('right')}</button><button class="card row" style="margin:0 0 14px" data-a="plus"><span class="badge badge-plus">${ico('leaf')}</span><span class="tx"><b>${S.me.plus ? 'Reset Plus \u00b7 active' : 'Reset Plus'}</b><small>${S.me.plus ? 'Thanks for your support' : 'Meals and workouts'}</small></span>${ico('right')}</button><form id="nameform" class="add"><input name="name" maxlength="30" value="${esc(S.me.name)}" placeholder="Your name" aria-label="Your name" autocomplete="off"><button class="btn">Save</button></form><div class="list" style="margin-top:16px">${[['page', 'parts', 'What\u2019s in my app'], ['page', 'schedule', 'My schedule'], ...(S.on.workout ? [['page', 'fit', 'Workouts']] : []), ...(S.on.meals ? [['page', 'food', 'Food']] : []), ...(S.on.quit ? [['page', 'quit', 'Quitting plan']] : []), ['page', 'look', 'Look'], ['page', 'data', 'What Reset stores'], ['contact', '', 'Trusted person'], ['age', '', 'My age']].map(([a, v, t]) => `<div class="item"><button class="task" data-a="${a}" data-v="${v}"><span class="tx"><b>${t}</b></span>${ico('right')}</button></div>`).join('')}</div><button class="btn danger" style="margin-top:16px" data-a="wipe">${acct.on ? 'Sign out and clear this phone' : 'Erase everything'}</button><p class="small mute" style="text-align:center;margin-top:8px">Reset ${VERSION}</p>`); },
+    settings: () => { editing = null; open('Settings', `<button class="card row" style="margin:0 0 14px" data-a="account"><span class="badge">${ico('people')}</span><span class="tx"><b>${acct.on ? esc(acct.user) : 'Save your progress'}</b><small>${acct.on ? acctLine() : 'Make an account so nothing gets lost.'}</small></span>${ico('right')}</button><button class="card row" style="margin:0 0 14px" data-a="plus"><span class="badge badge-plus">${ico('leaf')}</span><span class="tx"><b>${pro() ? `${S.me.tier[0].toUpperCase() + S.me.tier.slice(1)} plan` : 'Plans'}</b><small>${pro() ? 'Thanks for your support' : 'Zen, Waterfall and Summit'}</small></span>${ico('right')}</button><form id="nameform" class="add"><input name="name" maxlength="30" value="${esc(S.me.name)}" placeholder="Your name" aria-label="Your name" autocomplete="off"><button class="btn">Save</button></form><div class="list" style="margin-top:16px">${[['page', 'parts', 'What\u2019s in my app'], ['page', 'schedule', 'My schedule'], ...(S.on.workout ? [['page', 'fit', 'Workouts']] : []), ...(S.on.meals ? [['page', 'food', 'Food']] : []), ...(S.on.quit ? [['page', 'quit', 'Quitting plan']] : []), ['page', 'look', 'Look'], ['page', 'data', 'What Reset stores'], ['contact', '', 'Trusted person'], ['age', '', 'My age']].map(([a, v, t]) => `<div class="item"><button class="task" data-a="${a}" data-v="${v}"><span class="tx"><b>${t}</b></span>${ico('right')}</button></div>`).join('')}</div><button class="btn danger" style="margin-top:16px" data-a="wipe">${acct.on ? 'Sign out and clear this phone' : 'Erase everything'}</button><p class="small mute" style="text-align:center;margin-top:8px">Reset ${VERSION}</p>`); },
     wipe: () => gate(() => acct.on ? ask('Sign out and clear this phone?', `This signs you out and removes your plan, logs and settings from this device. Everything stays safe in your account \u2014 sign in on any phone to get it all back.${fam.st.code ? ' You\u2019ll also leave your family on this phone; their shared lists stay.' : ''}`, 'Keep it here', 'Clear this phone', 'clear-phone-yes') : open('Erase everything?', `<p>This deletes your plan, logs and settings from this device. It can\u2019t be undone. Save a backup first if you might want them.${fam.st.code ? ' You\u2019ll also leave your family. Their shared lists stay.' : ''}</p><div class="two" style="margin-top:18px"><button class="btn soft" data-a="close">Keep my data</button><button class="btn" data-a="wipe-yes">Erase</button></div>`), 'erase the app'),
     reload: () => location.reload(),
     'wipe-yes': () => { fam.leave().catch(() => {}); clear(); },
@@ -620,6 +692,7 @@
   document.addEventListener('submit', e => {
     e.preventDefault(); const f = new FormData(e.target), id = e.target.id, val = n => String(f.get(n) || '').trim(), err = m => { $('#err').textContent = m; };
     const when = () => { const t = new Date(f.get('ts')).getTime(); if (!Number.isFinite(t)) { err('Pick a date and time.'); return null; } if (t > Date.now() + 60000) { err('That time is in the future.'); return null; } return Math.min(t, Date.now()); };
+    if (id === 'coachform' || id === 'coachchat') { const q = String(f.get('q') || ''); if (q.trim()) coachSay(q); return; }
     if (id === 'planform') { if (rec) rec.stop(); buildDraft(f.get('q')); }
     if (id === 'quick') addQuick(f.get('q'));
     if (id === 'ownform') { const t = val('own'); if (!t) return; const x = { id: uid('s'), kind: 'own', title: t, when: '', then: '', log: [] }; S.struggles.push(x); save(); if (S.me.ready) struggleSheet(x); else { render(); $('#ownform input').focus({ preventScroll: true }); } }

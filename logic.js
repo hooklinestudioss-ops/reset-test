@@ -16,7 +16,7 @@
 
   const fresh = () => ({
     v: 2, seed: Math.floor(Math.random() * 1000),
-    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, planner: false, lapsed: false, plusId: '', still: false },
+    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, tier: '', ai: false, lapsed: false, plusId: '', still: false },
     on: { quit: false, workout: false, meals: false, family: true },
     quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
     fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
@@ -121,7 +121,7 @@
     /* The free planner: your first three things, on the hour, one after another. It doesn't look at your day. */
     if (basic) {
       let at = Math.ceil((from + 1) / 60) * 60;
-      return items.map((x, i) => { let m = x.start; if (i < 3 && m === null && at < bed) { m = at; at += 60; } return { title: x.title, time: m === null || i >= 3 ? null : abs(m), days: x.days, ...(x.days.length ? {} : { date: x.date }), area: x.area, dur: 30, full: i < 3 && m === null, locked: i >= 3, clash: '', had: have.some(t => same(t.title, x.title)) }; });
+      return items.map((x, i) => { let m = x.start; if (i < 3 && m === null && at < bed) { m = at; at += 60; } return { title: x.title, time: m === null || i >= 3 ? null : abs(m), days: x.days, ...(x.days.length ? {} : { date: x.date }), area: x.area, dur: 30, full: i < 3 && m === null, locked: i >= 3, clash: '', had: have.some(t => same(t.title, x.title)) }; }).sort((a, b) => (a.time === null) - (b.time === null) || (a.time && b.time ? R(mins(a.time)) - R(mins(b.time)) : 0));
     }
     const todo = items.slice(0, 20);
     for (const x of todo) if (x.start !== null && onToday(x)) { const c = busy.find(([a, b]) => x.start < b && x.start + x.dur > a); if (c && !same(c[2], x.title)) x.clash = c[2]; busy.push([x.start, x.start + x.dur, x.title]); }
@@ -140,6 +140,41 @@
     }
     return todo.map(x => ({ title: x.title, time: x.start === null ? null : abs(x.start), days: x.days, ...(x.days.length ? {} : { date: x.date }), area: x.area, dur: x.dur, full: !!x.full, clash: x.clash || '', had: have.some(t => same(t.title, x.title)) }))
       .sort((a, b) => (a.time === null) - (b.time === null) || (a.time && b.time ? R(mins(a.time)) - R(mins(b.time)) : 0));
+  }
+
+  /* What someone is telling the coach. Safety comes first, and anything unclear is treated as plans. */
+  const INTENTS = [
+    ['crisis', /\b(suicid\w*|kill(?:ing)? myself|end(?:ing)? my life|hurt(?:ing)? myself|self.?harm\w*|want(?: to)? die|wanna die|overdos\w*)\b/i],
+    ['slip', /\b(slipped|relapsed|caved|messed up|i (?:just )?(?:smoked|vaped|drank|used|gambled))\b/i],
+    ['craving', /\b(crav\w*|urges?|tempted|struggling|hard right now|anxious|stressed|panick\w*|(?:want|wanna|need)(?: to| a)? (?:smoke|vape|drink|hit|use|gamble))\b/i],
+    ['done', /^\s*(?:ok(?:ay)? )?(?:i(?:'|\u2019)?ve |i )?(?:just )?(?:did|done|finished|completed)\b/i],
+    ['progress', /\b(how am i|how(?:'|\u2019)?m i|my progress|streak|how long|how many days)\b/i],
+    ['next', /\b(what(?:'|\u2019)?s next|what(?: do i| should i)? (?:do|have)|my (?:day|routine|schedule)|what(?:'|\u2019)?s (?:today|on today))\b/i],
+    ['talk', /^\s*(how|why|what|can|could|should|is|are|does|help|tell me|give me)\b|\?\s*$|\bi(?:'m| am|m)? (?:feeling|so |bored|sad|tired|lonely|angry)|\bi feel\b/i],
+    ['hello', /^\s*(hi|hey+|hello|yo|sup|good (?:morning|afternoon|evening)|thanks|thank you)\b[^,]{0,12}$/i]
+  ];
+  const coachIntent = text => (INTENTS.find(([, r]) => r.test(String(text).replace(/\u2019/g, '\''))) || ['plan'])[0];
+
+  /* Missed things move into the free time left today. Only today's times change; the routine stays as it was. */
+  function rescueDay(s, k, now) {
+    const n = rel(s, now), bed = rel(s, mins(s.me.bed)) || 1439, done = (s.days[k] || {}).done || {}, list = tasksFor(s, k).filter(t => !/^in bed$/i.test(t.title));
+    const busy = list.filter(t => rel(s, mins(t.time)) >= n && !done[t.id]).map(t => rel(s, mins(t.time))), moved = [];
+    let at = Math.ceil((n + 1) / 15) * 15;
+    for (const t of list) {
+      if (done[t.id] || rel(s, mins(t.time)) >= n) continue;
+      while (at + 30 <= bed && busy.some(b => at < b + 30 && at + 30 > b)) at += 15;
+      if (at + 30 > bed) break;
+      moved.push({ id: t.id, title: t.title, time: hhmm((at + dayStart(s)) % 1440) }); busy.push(at); at += 30;
+    }
+    return moved;
+  }
+  /* The hour that has most often been hard, from slips and hard moments. Says nothing until there is enough to go on. */
+  function hardHour(s) {
+    const times = [...(s.quit.uses || []).map(u => u.ts), ...(s.struggles || []).flatMap(x => (x.log || []).map(l => l.ts))].filter(num);
+    if (times.length < 5) return null;
+    const count = Array(24).fill(0); for (const t of times) count[new Date(t).getHours()]++;
+    const near = h => count[(h + 23) % 24] + count[h] + count[(h + 1) % 24], best = count.map((c, h) => [near(h), c, h]).sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
+    return best[0] >= 3 && best[0] / times.length >= 0.4 ? best[2] : null;
   }
 
   function whenText(t, today) {
@@ -163,7 +198,8 @@
   }
   function tasksFor(s, k) {
     const d = wd(k), skip = (s.days[k] || {}).skip || {};
-    return s.tasks.filter(t => (t.date ? t.date === k : t.days.includes(d)) && (!t.from || k >= t.from) && (!t.until || k <= t.until) && !skip[t.id]).sort((a, b) => rel(s, mins(a.time)) - rel(s, mins(b.time)));
+    const at = (s.days[k] || {}).at || {};
+    return s.tasks.map(t => isTime(at[t.id]) ? { ...t, time: at[t.id] } : t).filter(t => (t.date ? t.date === k : t.days.includes(d)) && (!t.from || k >= t.from) && (!t.until || k <= t.until) && !skip[t.id]).sort((a, b) => rel(s, mins(a.time)) - rel(s, mins(b.time)));
   }
   const partOf = (s, t) => { const m = rel(s, mins(t.time)) + dayStart(s); return m < 720 ? 'Morning' : m < 1020 ? 'Afternoon' : 'Evening'; };
   /* Past days keep the score they had, even if the task list changes later. */
@@ -248,7 +284,7 @@
     if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
     return out;
   }
-  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
+  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, coachIntent, rescueDay, hardHour, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

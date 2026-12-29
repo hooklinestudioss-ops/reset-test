@@ -233,8 +233,23 @@ dialog{background:linear-gradient(170deg,var(--m2),var(--m3) 55%);color:#fff;bor
 .brief{background:color-mix(in srgb,var(--a) 14%,transparent);border-radius:var(--r2);padding:14px 16px;font-weight:600}
 #plantext{margin-top:8px;font-size:1.05rem}.mic{margin-top:10px}.mic[aria-pressed=true]{background:var(--a);color:var(--on-a)}
 .list .task{cursor:default}
-/* the deliberately silly planner upsell */
-.nag{display:block;width:100%;margin-top:8px;padding:12px;border-radius:var(--r1);text-align:center;font-weight:800;color:#1D120A;background:linear-gradient(90deg,#FFE066,#FF8FB1,#8FE3FF,#FFE066);background-size:300% 100%;border:3px dashed #fff}
-.nagbox{text-align:center}.nagbig{font-size:6rem;font-weight:900;line-height:1;color:var(--a);transform:rotate(-6deg)}.nagbig small{font-size:1.4rem}.nagbox h3{font-size:1.5rem;margin:8px 0 0}.nagbox .plus-feats{text-align:left}.nagbtn{min-height:64px;font-size:1.15rem;font-weight:900}
-@media (prefers-reduced-motion:no-preference){.nag{animation:nag 1.6s linear infinite}@keyframes nag{to{background-position:300% 0}}.nagbig{animation:wob 1s ease-in-out infinite alternate}@keyframes wob{to{transform:rotate(6deg) scale(1.08)}}}
-.sh-top .icon-btn.nag-x{width:auto;min-width:44px;padding:0 10px;font-size:.75rem;font-weight:800;transition:transform .15s ease-out}
+/* quiet upgrade line */
+.nag{display:block;width:100%;min-height:44px;margin-top:6px;text-align:center;font-weight:600;font-size:.9rem;color:var(--a)}
+.sh-top .icon-btn.nag-x:active{transform:none;opacity:1}
+/* the coach, first thing on Today */
+.coach{background:var(--card);border:1px solid var(--edge);border-radius:var(--r2);padding:16px;margin-top:18px;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);text-shadow:none}
+.coach-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}.coach-head b{display:block;font-size:1.15rem}.coach-head small{display:block;color:var(--mute)}
+.coach-face{width:48px;height:48px;border-radius:50%;background:var(--a);color:var(--on-a);display:grid;place-items:center;flex:none}.coach-face svg{width:28px;height:28px}
+.bubble{background:var(--sunk);border-radius:18px 18px 18px 6px;padding:11px 14px;margin-top:8px;font-size:1.02rem;line-height:1.45;width:fit-content;max-width:92%;overflow-wrap:anywhere}
+.bubble.me{background:var(--a);color:var(--on-a);border-radius:18px 18px 6px 18px;margin-left:auto;font-weight:550}
+.bubble ul{margin:8px 0 0;display:grid;gap:4px}.bubble li b{display:inline-block;min-width:74px;font-variant-numeric:tabular-nums}.bubble .btn{margin-top:10px;min-height:46px}
+.coach-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.coach-chips button{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--edge);background:var(--sunk);font-weight:600;font-size:.92rem}
+.coach-input{display:flex;gap:8px;margin-top:12px}.coach-input input{flex:1;min-width:0;min-height:52px;padding:0 18px;border-radius:999px;border:1px solid var(--edge);background:rgba(0,0,0,.28);color:var(--ink);font-size:1rem}.coach-input button{width:52px;height:52px;flex:none;border-radius:50%;background:var(--a);color:var(--on-a);display:grid;place-items:center}
+.chat{display:flex;flex-direction:column}.chat .bubble.me{align-self:flex-end}
+.coach~.bignum{margin-top:28px}
+.sh-top .icon-btn.nag-x{background:none;color:rgba(255,255,255,.4);align-self:flex-start}.sh-top .icon-btn.nag-x svg{width:13px;height:13px}
+.aioffer{margin-bottom:12px}.aioffer .btn{margin-top:10px}.ai-tag{display:block;margin-top:6px;opacity:.7;font-size:.75rem}.chat~p .link{min-height:32px}
+/* plans */
+.tier{background:rgba(255,255,255,.07);border:2px solid var(--edge);border-radius:var(--r2);padding:16px;margin-top:12px}.tier.best{border-color:var(--a)}
+.tier-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.tier-head h3{font-size:1.35rem}.tier-head p{color:var(--mute)}.tier-head p b{color:var(--ink);font-size:1.25rem}
+.tier .plus-feats{margin:12px 0 14px;gap:8px}.tier .plus-feats li{align-items:flex-start;font-weight:500;font-size:.95rem}.tier .plus-feats svg{margin-top:2px}.tier-mine{text-align:center;font-weight:700;color:var(--a);min-height:52px;line-height:52px}
