@@ -143,3 +143,20 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:580px;max-heig
 .cook .count{font-size:1.7rem;font-weight:700;margin:12px 0 2px;color:var(--a)}
 .cook-nav{margin-top:10px}
 @media (max-width:360px){#tabs{left:6px;right:6px;padding:4px}#tabs button{font-size:.68rem;border-radius:18px}.subpick select{padding-right:30px}.cook-step{font-size:1.35rem}}
+
+/* Reset Plus upgrade screen */
+.plus-top{text-align:center;padding:4px 0 2px}
+.plus-badge{display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:18px;background:var(--a);color:var(--on-a);margin-bottom:12px}
+.plus-badge svg{width:28px;height:28px}
+.plus-top h2{margin:0 0 6px;font-size:1.5rem}
+.plus-feats{list-style:none;margin:18px 0 20px;padding:0;display:grid;gap:12px}
+.plus-feats li{display:flex;align-items:center;gap:12px;font-weight:550}
+.plus-feats svg{width:20px;height:20px;flex:none;color:var(--a);stroke-width:2.8}
+.plus-plans{display:grid;gap:12px}
+.plus-plan{text-align:left;border-radius:18px;padding:16px 18px;border:1.5px solid var(--line);background:var(--card);display:flex;flex-direction:column;gap:2px;min-height:64px;position:relative}
+.plus-plan b{font-size:1.15rem}
+.plus-plan small{color:var(--mute)}
+.plus-plan.best{border-color:var(--a);box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 20%,transparent)}
+.plus-tag{position:absolute;top:-10px;left:16px;background:var(--a);color:var(--on-a);font-size:.72rem;font-weight:650;padding:3px 10px;border-radius:999px}
+.plus-on{text-align:center}
+.badge-plus{color:var(--on-a);background:var(--a)}
