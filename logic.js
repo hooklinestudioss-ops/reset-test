@@ -1,6 +1,6 @@
 /* Pure rules, no DOM, so they can be tested in Node. */
 (function (root) {
-  if (typeof require !== 'undefined' && !root.PlanData) { root.PlanData = require('./data.js'); require('./extra.js'); }
+  if (typeof require !== 'undefined' && !root.PlanData) { root.PlanData = require('./data.js'); require('./extra.js'); require('./splits.js'); require('./food.js'); }
   const D = root.PlanData, DAY = 86400000, ALL = [0, 1, 2, 3, 4, 5, 6];
   const pad = n => String(n).padStart(2, '0');
   const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -19,8 +19,8 @@
     me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, tier: '', ai: false, lapsed: false, plusId: '', still: false },
     on: { quit: false, workout: false, meals: false, family: true },
     quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
-    fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
-    food: { avoid: [], people: 1, protein: false },
+    fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00', split: 'full', week: {}, own: [] },
+    food: { avoid: [], people: 1, protein: false, style: 'any', goal: 'none', cals: '', lb: 0, inch: 0, sex: '' },
     tasks: [], struggles: [], days: {}, workouts: [], weights: {}, groceries: {}
   });
 
@@ -38,6 +38,9 @@
     const pick = (g, k, l) => { if (!l.includes(s[g][k])) s[g][k] = f[g][k]; };
     pick('me', 'role', ['school', 'work', 'both', 'none']); pick('me', 'theme', ['sky', 'ocean', 'forest', 'berry', 'stone']); pick('me', 'look', ['auto', 'light', 'dark']);
     pick('quit', 'what', Object.keys(D.QUITS)); pick('quit', 'plan', ['quit', 'step']); pick('fit', 'place', ['home', 'gym']); pick('fit', 'level', ['easy', 'steady', 'hard']);
+    if (!Object.hasOwn(D.SPLITS, s.fit.split)) s.fit.split = 'full';
+    s.fit.own = (Array.isArray(s.fit.own) ? s.fit.own : []).filter(w => isObj(w) && isId(w.id) && typeof w.title === 'string' && Array.isArray(w.items)).slice(0, 30).map(w => ({ id: w.id, title: str(w.title, 40) || 'My workout', items: w.items.filter(x => isObj(x) && (Object.hasOwn(D.LIB, x.id) || (isId(x.id) && typeof x.name === 'string' && x.name.trim()))).slice(0, 20).map(x => ({ id: x.id, sets: clamp(x.sets, 1, 10, 3), reps: clamp(x.reps, 1, 300, 10), ...(Object.hasOwn(D.LIB, x.id) ? {} : { name: str(x.name, 40), hold: !!x.hold }) })) }));
+    s.fit.week = Object.fromEntries(Object.entries(isObj(s.fit.week) ? s.fit.week : {}).filter(([d, id]) => /^[0-6]$/.test(d) && typeof id === 'string' && workoutById(s, id)));
     s.me.days = dayList(s.me.days); s.fit.days = dayList(s.fit.days); if (!isTime(s.fit.time)) s.fit.time = '17:00';
     if (!(s.me.age >= 4 && s.me.age <= 120) || !isKey(s.me.ageAt)) { s.me.age = 0; s.me.ageAt = ''; } s.me.age = Math.floor(s.me.age); if (!isKey(s.me.later)) s.me.later = '';
     s.me.name = str(s.me.name, 30); s.quit.other = str(s.quit.other, 40);
@@ -46,6 +49,8 @@
     s.quit.clock = isObj(raw.quit) && num(raw.quit.clock) ? raw.quit.clock : null;
     s.quit.uses = s.quit.uses.filter(u => isObj(u) && num(u.ts) && isId(u.id));
     s.food.avoid = Array.isArray(s.food.avoid) ? s.food.avoid.filter(x => typeof x === 'string' && Object.hasOwn(D.AVOID, x)) : []; s.food.people = clamp(s.food.people, 1, 8, 1);
+    if (!Object.hasOwn(D.STYLES, s.food.style)) s.food.style = 'any'; if (s.food.protein && s.food.style === 'any') { s.food.style = 'protein'; s.food.protein = false; }
+    pick('food', 'goal', Object.keys(D.GOALS)); pick('food', 'cals', ['', 'on', 'off']); pick('food', 'sex', ['', 'f', 'm']); if (!(s.food.lb >= 60 && s.food.lb <= 700)) s.food.lb = 0; if (!(s.food.inch >= 48 && s.food.inch <= 90)) s.food.inch = 0;
     s.tasks = raw.tasks.filter(t => isObj(t) && isId(t.id) && typeof t.title === 'string' && t.title.trim() && isTime(t.time)).slice(0, 300).map(t => ({
       id: t.id, title: str(t.title, 80), time: t.time, days: dayList(t.days), area: AREAS.includes(t.area) ? t.area : 'mind',
       ...(isKey(t.date) ? { date: t.date } : {}), ...(isKey(t.from) ? { from: t.from } : {}), ...(isKey(t.until) ? { until: t.until } : {}), ...(/^(workout|meal:(breakfast|lunch|snack|dinner))$/.test(t.link) ? { link: t.link } : {}) }));
@@ -202,6 +207,22 @@
     return s.tasks.map(t => isTime(at[t.id]) ? { ...t, time: at[t.id] } : t).filter(t => (t.date ? t.date === k : t.days.includes(d)) && (!t.from || k >= t.from) && (!t.until || k <= t.until) && !skip[t.id]).sort((a, b) => rel(s, mins(a.time)) - rel(s, mins(b.time)));
   }
   const partOf = (s, t) => { const m = rel(s, mins(t.time)) + dayStart(s); return m < 720 ? 'Morning' : m < 1020 ? 'Afternoon' : 'Evening'; };
+  /* The moment a task is due. After-midnight tasks belong to the day before. */
+  function dueAt(s, k, t) { const m = mins(t.time), d = parse(m < dayStart(s) ? addDays(k, 1) : k); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return +d; }
+  /* How many tasks of your own fit in a day on each plan. The plan Reset builds for you never counts. */
+  const ROOM = { '': 5, zen: 12, waterfall: 25, summit: Infinity };
+  const ownOn = (s, k) => tasksFor(s, k).filter(t => t.id[0] === 't').length;
+  /* Splits new or changed tasks into those that fit and those that don't. Days a task was already on are never refused. */
+  function fitRoom(s, list, now) {
+    const cap = ROOM[s.me.tier || ''] ?? ROOM[''], first = todayOf(s, now), ok = [], no = []; let sim = { ...s }, day = '';
+    for (const x of list) {
+      const old = s.tasks.find(t => t.id === x.id), rest = { ...sim, tasks: sim.tasks.filter(t => t.id !== x.id) }, on = (t, k) => t && tasksFor({ ...sim, tasks: [t] }, k).length > 0;
+      const days = x.date ? [x.date] : [...Array(7)].map((_, i) => addDays(x.from && x.from > first ? x.from : first, i));
+      const full = days.find(k => k >= first && on(x, k) && !on(old, k) && ownOn(rest, k) >= cap);
+      if (full) { no.push(x); day = day || full; } else { ok.push(x); sim = { ...rest, tasks: [...rest.tasks, x] }; }
+    }
+    return { ok, no, day, cap };
+  }
   /* Past days keep the score they had, even if the task list changes later. */
   function live(s, k) { const t = tasksFor(s, k), done = (s.days[k] || {}).done || {}, n = t.filter(x => done[x.id]).length; return { done: n, total: t.length, pct: t.length ? n / t.length : 0 }; }
   function progress(s, k, today) { const z = (s.days[k] || {}).score; return k < today && z && num(z.n) && num(z.t) ? { done: z.n, total: z.t, pct: z.t ? Math.min(1, z.n / z.t) : 0 } : live(s, k); }
@@ -227,13 +248,33 @@
 
   /* Meals: filtered to the person first, so nothing they avoid can ever show up. */
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
+  /* Weight goals and calorie targets are for adults only. Anyone younger keeps the meals without them. */
+  const grown = s => ageOf(s, key(new Date())) >= 18, goalOf = s => grown(s) ? s.food.goal : 'none';
+  const showCals = s => s.food.cals ? s.food.cals === 'on' : !s.me.age || grown(s);
+  /* Mifflin-St Jeor, training days for activity, and a gentle change: never a crash diet. */
+  function targetFor(s) {
+    const f = s.food, g = goalOf(s); if (g === 'none' || !f.lb || !f.inch) return null;
+    const kg = f.lb * .4536, cm = f.inch * 2.54, bmi = kg / (cm / 100) ** 2, base = 10 * kg + 6.25 * cm - 5 * ageOf(s, key(new Date())) + ({ m: 5, f: -161 }[f.sex] ?? -78), n = s.on.workout ? s.fit.days.length : 0, use = base * (n >= 5 ? 1.65 : n >= 2 ? 1.5 : 1.35);
+    const low = g === 'lose' && bmi < 20.5, want = g === 'gain' ? use + 300 : g === 'lose' && !low ? Math.max(Math.min(use, Math.max(base, f.sex === 'f' ? 1400 : 1600)), use - Math.min(500, use * .18)) : use;
+    return { kcal: Math.round(want / 50) * 50, protein: Math.min(200, Math.round(Math.min(kg, 27 * (cm / 100) ** 2) * (g === 'maintain' ? 1.2 : 1.6) / 5) * 5), low };
+  }
+  const SLOTS = ['breakfast', 'lunch', 'snack', 'dinner'], whole = x => Math.max(0, Math.min(9999, Math.round(Number(x)) || 0));
+  /* Everything eaten on a day: checked-off meals plus whatever they typed in. */
+  function eatenOn(s, k) {
+    const d = s.days[k] || {}, l = [...SLOTS.filter(x => (d.eaten || {})[x]).map(x => (d.had || {})[x] || mealFor(s, k, x)), ...(Array.isArray(d.food) ? d.food : [])].filter(isObj);
+    return { kcal: l.reduce((n, x) => n + whole(x.kcal), 0), protein: l.reduce((n, x) => n + whole(x.protein), 0), blank: l.filter(x => x.own && !whole(x.kcal)).length };
+  }
+  const plannedFor = (s, k) => SLOTS.reduce((n, x) => n + whole((mealFor(s, k, x) || {}).kcal), 0);
   function poolFor(s, slot) {
-    const ok = D.MEALS[slot].filter(m => !D.tagsOf(m).some(t => s.food.avoid.includes(t)));
-    const high = ok.filter(m => m.protein >= D.HIGH[slot]);
-    return s.food.protein && high.length >= 7 ? high : ok;
+    const f = s.food, no = [...f.avoid, ...((D.STYLES[f.style] || {}).no || [])], ok = (f.style === 'carnivore' ? D.CARNIVORE : D.MEALS)[slot].filter(m => !D.tagsOf(m).some(t => no.includes(t)));
+    /* Keeps at least a week of choices, then leans the way they asked. */
+    const lean = (l, by, share) => { const keep = new Set([...l].sort(by).slice(0, Math.max(7, Math.ceil(l.length * share)))); return l.filter(m => keep.has(m)); };
+    let l = ok; if (f.protein || f.style === 'protein') { const high = l.filter(m => m.protein >= D.HIGH[slot]); l = high.length >= 7 ? high : lean(l, (a, b) => b.protein - a.protein, 0); }
+    const g = goalOf(s); return g === 'lose' ? lean(l, (a, b) => a.kcal - b.kcal, .5) : g === 'gain' ? lean(l, (a, b) => b.kcal - a.kcal, .5) : l;
   }
   function mealFor(s, k, slot) {
-    const d = s.days[k] || {}, own = (d.own || {})[slot]; if (typeof own === 'string' && own) return { name: own, own: true, need: [], steps: [], protein: 0, note: 'Your own meal' };
+    const d = s.days[k] || {}, own = (d.own || {})[slot]; if (typeof own === 'string' && own) return { name: own, own: true, need: [], steps: [], protein: whole(((d.ownK || {})[slot] || {}).protein), kcal: whole(((d.ownK || {})[slot] || {}).kcal), note: 'Your own meal' };
+    const had = (d.eaten || {})[slot] && (d.had || {})[slot], ate = isObj(had) && [D.MEALS, D.CARNIVORE].flatMap(x => x[slot]).find(m => m.name === had.name); if (ate) return ate;
     const p = poolFor(s, slot), n = p.length; if (!n) return null;
     const pick = (d.pick || {})[slot]; if (pick) { const m = p.find(x => x.name === pick); if (m) return m; }
     let step = n > 8 ? 7 : 1; while (gcd(step, n) > 1) step++;
@@ -266,8 +307,26 @@
     const l = [...s.workouts].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : (a.ts || 0) - (b.ts || 0)), at = l.filter(w => w.date === k).pop(), last = l.filter(w => w.date < k).pop();
     return at ? 'ABC'.indexOf(at.plan) : last ? ('ABC'.indexOf(last.plan) + 1) % 3 : 0;
   }
+  /* Any workout by its id: "ppl-1" is ready-made, anything else is one they built. */
+  function workoutById(s, id) {
+    const m = /^([a-z]+)-(\d)$/.exec(id || '');
+    if (!m) { const w = s.fit.own.find(x => x.id === id); return w ? { ...w, own: true, items: w.items.map(x => D.LIB[x.id] ? { ...D.LIB[x.id], sets: x.sets, reps: x.reps, exact: true } : { ...x, unit: x.hold ? 'seconds' : 'reps', how: [], tip: '', exact: true, custom: true }) } : null; }
+    if (m[1] === 'full') { const w = D.WORKOUTS[s.fit.place][m[2]]; return w ? { ...w, id } : null; }
+    const p = Object.hasOwn(D.SPLITS, m[1]) && (D.SPLITS[m[1]].plans || [])[m[2]]; return p ? { id, title: p.title, items: p[s.fit.place].map(x => D.LIB[x]) } : null;
+  }
+  const splitIds = id => (D.SPLITS[id].plans || [0, 1, 2]).map((_, i) => `${id}-${i}`);
+  /* What a day holds: a choice for that day, then their week, then the next one in turn. */
+  function planFor(s, k) {
+    const set = workoutById(s, (s.days[k] || {}).pick) || workoutById(s, s.fit.week[wd(k)]); if (set) return set;
+    if (!Object.keys(s.fit.week).length && s.fit.split === 'full') return workoutById(s, `full-${workoutFor(s, k)}`);
+    const l = splitIds(s.fit.split), order = d => (d + 6) % 7, i = s.fit.days.filter(d => order(d) < order(wd(k))).length; return workoutById(s, l[i % l.length]);
+  }
+  /* Picking a split fills the week. */
+  function useSplit(s, id) { const x = D.SPLITS[id], l = splitIds(id); s.fit.split = id; s.fit.days = [...x.days]; s.fit.week = Object.fromEntries(x.days.map((d, i) => [d, l[i % l.length]])); }
+  function setDay(s, d, id) { if (id) { s.fit.week[d] = id; if (!s.fit.days.includes(d)) s.fit.days = [...s.fit.days, d].sort(); } else { delete s.fit.week[d]; s.fit.days = s.fit.days.filter(x => x !== d); } }
+  const minutesFor = (s, w) => Math.max(10, Math.round((8 + w.items.reduce((n, x) => n + setsFor(s, x), 0) * 2.4) / 5) * 5);
   const nextTraining = (s, k) => { for (let i = 1; i < 8; i++) if (isTraining(s, addDays(k, i))) return addDays(k, i); return null; };
-  const setsFor = (s, x) => Math.max(1, x.sets + { easy: -1, steady: 0, hard: 1 }[s.fit.level]);
+  const setsFor = (s, x) => x.exact ? x.sets : Math.max(1, x.sets + { easy: -1, steady: 0, hard: 1 }[s.fit.level]);
 
   /* Age now, counting years since they told us. 0 means we never asked. */
   const ageOf = (s, today) => { if (!s.me.age) return 0; const a = s.me.ageAt, y = Number(today.slice(0, 4)) - Number(a.slice(0, 4)) - (today.slice(5) < a.slice(5) ? 1 : 0); return s.me.age + Math.max(0, y); };
@@ -284,7 +343,7 @@
     if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
     return out;
   }
-  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, coachIntent, rescueDay, hardHour, whenText, build, tasksFor, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, groceries, groceriesByDay, isTraining, workoutFor, nextTraining, setsFor, insights };
+  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, coachIntent, rescueDay, hardHour, whenText, build, tasksFor, dueAt, ROOM, ownOn, fitRoom, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, grown, goalOf, showCals, targetFor, eatenOn, plannedFor, whole, groceries, groceriesByDay, isTraining, workoutFor, workoutById, splitIds, planFor, useSplit, setDay, minutesFor, nextTraining, setsFor, insights };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
