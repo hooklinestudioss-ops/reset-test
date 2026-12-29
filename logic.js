@@ -16,7 +16,7 @@
 
   const fresh = () => ({
     v: 2, seed: Math.floor(Math.random() * 1000),
-    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, still: false },
+    me: { ready: false, age: 0, ageAt: '', later: '', name: '', role: 'work', days: [1, 2, 3, 4, 5], start: '09:00', wake: '07:00', bed: '22:30', theme: 'sky', look: 'auto', contactName: '', contactPhone: '', plus: false, plusId: '', still: false },
     on: { quit: false, workout: false, meals: false, family: true },
     quit: { what: 'vape', other: '', plan: 'quit', startDate: '', stepFrom: 6, stepDays: 14, cost: 0, clock: null, uses: [] },
     fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00' },
