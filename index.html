@@ -17,9 +17,12 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<div id="sky" aria-hidden="true"><div><i></i></div></div>
+<div id="dusk" aria-hidden="true"></div>
 <main id="view"></main>
 <nav id="tabs" aria-label="Main" hidden></nav>
 <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
@@ -30,8 +33,8 @@
 <script src="logic.js"></script>
 <script src="family.js"></script>
 <script src="account.js"></script>
-<script src="figures.js"></script>
-<script src="food.js"></script>
+<script src="icons.js"></script>
+<script src="motion.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
