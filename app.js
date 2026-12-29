@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 8';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 9';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
@@ -407,10 +407,11 @@
   function open(title, html) {
     clearInterval(timer); timer = null;
     sheet.innerHTML = `<div class="sh"><div class="sh-top"><h2 id="sheet-title" tabindex="-1">${esc(title)}</h2><button class="icon-btn" data-a="close" aria-label="Close">${ico('x')}</button></div>${html}</div>`;
-    if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0; $('#sheet-title').focus({ preventScroll: true });
+    if (!sheet.open) sheet.showModal(); if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ''); sheet.scrollTop = 0; $('#sheet-title').focus({ preventScroll: true });
   }
   const close = () => { if (sheet.open) sheet.close(); };
-  sheet.addEventListener('close', () => { if (sheet.open) return; clearInterval(timer); timer = null; releaseWake(); cook = null; if (['schedule', 'fit'].includes(editing) && S.me.ready) { syncPlan(); save(); } editing = null; render(); });
+  addEventListener('popstate', () => { if (sheet.open && !(history.state && history.state.sheet)) close(); });
+  sheet.addEventListener('close', () => { if (sheet.open) return; if (history.state && history.state.sheet) history.back(); clearInterval(timer); timer = null; releaseWake(); cook = null; if (['schedule', 'fit'].includes(editing) && S.me.ready) { syncPlan(); save(); } editing = null; render(); });
   sheet.addEventListener('click', e => { if (e.target === sheet) close(); });
   function countdown(total, onTick, onEnd) { clearInterval(timer); const end = Date.now() + total * 1000, f = () => { const r = Math.max(0, Math.ceil((end - Date.now()) / 1000)); onTick(r); if (!r) { clearInterval(timer); timer = null; onEnd(); } }; timer = setInterval(f, 250); f(); }
   const ms = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, localDT = d => `${L.key(d)}T${L.hhmm(d.getHours() * 60 + d.getMinutes())}`;
