@@ -213,8 +213,8 @@
   const ROOM = { '': 5, zen: 12, waterfall: 25, summit: Infinity };
   const ownOn = (s, k) => tasksFor(s, k).filter(t => t.id[0] === 't').length;
   /* Splits new or changed tasks into those that fit and those that don't. Days a task was already on are never refused. */
-  function fitRoom(s, list, now) {
-    const cap = ROOM[s.me.tier || ''] ?? ROOM[''], first = todayOf(s, now), ok = [], no = []; let sim = { ...s }, day = '';
+  function fitRoom(s, list, now, cap = ROOM[s.me.tier || ''] ?? ROOM['']) {
+    const first = todayOf(s, now), ok = [], no = []; let sim = { ...s }, day = '';
     for (const x of list) {
       const old = s.tasks.find(t => t.id === x.id), rest = { ...sim, tasks: sim.tasks.filter(t => t.id !== x.id) }, on = (t, k) => t && tasksFor({ ...sim, tasks: [t] }, k).length > 0;
       const days = x.date ? [x.date] : [...Array(7)].map((_, i) => addDays(x.from && x.from > first ? x.from : first, i));
