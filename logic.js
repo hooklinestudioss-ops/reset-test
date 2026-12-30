@@ -250,7 +250,8 @@
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   /* Weight goals and calorie targets are for adults only. Anyone younger keeps the meals without them. */
   const grown = s => ageOf(s, key(new Date())) >= 18, goalOf = s => grown(s) ? s.food.goal : 'none';
-  const showCals = s => s.food.cals ? s.food.cals === 'on' : !s.me.age || grown(s);
+  /* Calories show from the start. They only start off for kids under 13, and the switch in Food settings always wins. */
+  const showCals = s => s.food.cals ? s.food.cals === 'on' : !s.me.age || ageOf(s, key(new Date())) >= 13;
   /* Mifflin-St Jeor, training days for activity, and a gentle change: never a crash diet. */
   function targetFor(s) {
     const f = s.food, g = goalOf(s); if (g === 'none' || !f.lb || !f.inch) return null;

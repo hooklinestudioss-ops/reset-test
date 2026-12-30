@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 14';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 15';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
