@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 13';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 14';
   /* Reset Plus. Off until real payments are wired and the free/paid split is final.
      While false, nothing is locked and the upgrade screen is a preview you can open from Settings. */
   const PAYWALL = false;
@@ -899,8 +899,11 @@
   let leftAt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { leftAt = Date.now(); remind.flush(); } else { remind.start(); if (Date.now() - leftAt > 600000) askSoon(1200); } });
   paint(); render(true); pull(); acct.sync(); plusCheck(); askSoon(2200); remind.start();
   if ('serviceWorker' in navigator && isSecureContext) {
-    const had = !!navigator.serviceWorker.controller; let again = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !again && !isOpen() && !typing()) { again = true; location.reload(); } });
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    /* A new version waits for any open pop-up or typing to finish, then loads. Coming back to the app looks for one. */
+    const had = !!navigator.serviceWorker.controller; let ready = false, again = false;
+    const swap = () => { if (ready && !again && !isOpen() && !typing()) { again = true; location.reload(); } }, soon = () => { if (ready) setTimeout(swap, 600); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { ready = had; swap(); });
+    document.addEventListener('close', soon, true); document.addEventListener('focusout', soon);
+    navigator.serviceWorker.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => { if (document.hidden) return; swap(); reg.update().catch(() => {}); })).catch(() => {});
   }
 })();
