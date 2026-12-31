@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 17';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 18';
   /* The paywall. Off while testing: every feature works for everyone, and Plans stays in Settings as a preview.
      To bring it back once Stripe works: set this to true, and set OPEN_TEST to "off" in server/wrangler.jsonc, then deploy both. */
   const PAYWALL = false;
@@ -9,7 +9,7 @@
   const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [...r.querySelectorAll(q)];
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const view = $('#view'), sheet = $('#sheet'), toastEl = $('#toast');
-  const I = window.Icons, M = window.Motion;
+  const I = window.Icons, M = window.Motion, RT = window.Routine;
   const AI = { body: 'gym', mind: 'mind', home: 'home', work: 'work', food: 'meal', sleep: 'moon' }, AN = { body: 'Health', mind: 'Mind', home: 'Home', work: 'Work or school', food: 'Food', sleep: 'Sleep' };
   const svg = (d, c) => `<svg class="${c}" viewBox="0 0 256 256" aria-hidden="true">${d}</svg>`;
   const ico = n => svg(I.line[n] || I.line.own, 'i');
@@ -81,6 +81,9 @@
   function toast(msg, onUndo) {
     clearTimeout(toastT); undo = onUndo || null;
     toastEl.innerHTML = `<span>${esc(msg)}</span>${onUndo ? '<button data-a="undo">Undo</button>' : ''}`;
+    /* An open pop-up covers the page, so lift the message above it, and to the top so it hides no button. */
+    toastEl.classList.toggle('up', isOpen());
+    if (toastEl.showPopover) try { if (toastEl.matches(':popover-open')) toastEl.hidePopover(); toastEl.showPopover(); } catch (_) {}
     toastEl.classList.add('on'); toastT = setTimeout(() => toastEl.classList.remove('on'), onUndo ? 6000 : 3500);
   }
   function paint() { const h = document.documentElement; h.dataset.theme = S.me.theme; h.dataset.look = S.me.look; }
@@ -106,10 +109,10 @@
   /* ---------- setup ---------- */
   const has = k => S.struggles.some(x => x.kind === k);
   const syncOn = () => { S.on.quit = has('quit'); if (has('fit')) S.on.workout = true; if (has('eat')) S.on.meals = true; };
-  const STEPS = () => ['name', ...(FAMILY ? ['family'] : []), 'help', 'days', ...(S.on.quit ? ['quit'] : []), 'extras', ...(acct.on ? [] : ['account']), 'plan'];
+  const STEPS = () => ['name', ...(FAMILY ? ['family'] : []), 'help', 'days', 'needs', 'musts', ...(S.on.quit ? ['quit'] : []), 'extras', ...(acct.on ? [] : ['account']), 'plan'];
   const newStruggle = kind => { const k = D.STRUGGLES[kind]; return { id: uid('s'), kind, title: k.name, when: k.when, then: k.then, log: [] }; };
   const scheduleFields = () => `<h3 class="q">Most weeks, I have</h3>${chips('role', [['school', 'School'], ['work', 'Work'], ['both', 'Both'], ['none', 'Neither, or it varies']], x => S.me.role === x, 'Role')}
-    ${S.me.role === 'none' ? '' : `<h3 class="q">On these days</h3>${chips('me-day', DAYS, x => S.me.days.includes(x), 'Days')}<label class="f">It starts at<input type="time" data-t="start" value="${S.me.start}"></label>`}
+    ${S.me.role === 'none' ? '' : `<h3 class="q">On these days</h3>${chips('me-day', DAYS, x => S.me.days.includes(x), 'Days')}<div class="two"><label class="f">It starts at<input type="time" data-t="start" value="${S.me.start}"></label><label class="f">It ends at<input type="time" data-t="end" value="${S.me.end}"></label></div>`}
     <div class="two"><label class="f">I get up at<input type="time" data-t="wake" value="${S.me.wake}"></label><label class="f">I go to bed at<input type="time" data-t="bed" value="${S.me.bed}"></label></div>`;
   const quitList = () => Object.entries(D.QUITS).filter(([k]) => !under(13) || ['sugar', 'games', 'other'].includes(k));
   const quitFields = () => { const q = S.quit; return `<h3 class="q">I want to quit or cut back on</h3>${chips('quit-what', quitList(), x => q.what === x, 'What')}
@@ -136,15 +139,16 @@
   function vSetup() {
     const l = STEPS(); step = Math.min(step, l.length - 1); const id = l[step];
     const B = {
-      name: () => `<p class="mark" aria-hidden="true"></p><h1>A plan that fits your actual life</h1><p class="lead">Answer a few quick questions and Reset builds your day around you. It takes about two minutes.</p><label class="f">What should we call you?<input data-m="name" maxlength="30" value="${esc(S.me.name)}" placeholder="First name or nickname" autocomplete="given-name"></label><label class="f">How old are you?<input type="number" inputmode="numeric" min="4" max="120" data-m="age" value="${S.me.age || ''}" placeholder="Your age"></label><button class="link" style="margin-top:14px" data-a="sign-in">I already have an account</button>${installTip()}`,
+      name: () => `<p class="mark" aria-hidden="true"></p><h1>A plan that fits your actual life</h1><p class="lead">Answer a few quick questions and Reset builds your day around you. It takes about three minutes.</p><label class="f">What should we call you?<input data-m="name" maxlength="30" value="${esc(S.me.name)}" placeholder="First name or nickname" autocomplete="given-name"></label><label class="f">How old are you?<input type="number" inputmode="numeric" min="4" max="120" data-m="age" value="${S.me.age || ''}" placeholder="Your age"></label><button class="link" style="margin-top:14px" data-a="sign-in">I already have an account</button>${installTip()}`,
       family: () => fam.st.code ? `<h1>You\u2019re in ${esc((F().f0 || {}).name || 'your family')}</h1><p class="lead">You\u2019ll find everyone\u2019s chores in the Family tab.</p>` : `<h1>Are you in a family that shares chores?</h1><p class="lead">Everyone sees the same chores, shopping list and notes. Your own tasks and struggles stay private.</p><div class="stackb">${[['join', 'Yes, I have a code'], ...(under(18) ? [] : [['start', 'Yes, I\u2019ll set it up']]), ['no', under(18) ? 'Not right now' : 'No, just me']].map(([v, t]) => `<button type="button" class="pickb wide" data-a="fam-choice" data-v="${v}" aria-pressed="${form.fam === v}">${t}</button>`).join('')}</div>${form.fam === 'join' ? `<label class="f">${under(18) ? 'Kid code' : 'Family code'}<input data-s="code" maxlength="400" value="${esc(form.code)}" placeholder="ABCD-1234-EFGH-5678" autocapitalize="characters" autocomplete="off" spellcheck="false"></label><p class="small mute" style="margin-top:8px">${under(18) ? 'Ask your parent or guardian for it. They\u2019ll find it in their Family tab.' : 'Someone in your family can send it from their Family tab.'}</p>` : ''}${form.fam === 'start' ? `<label class="f">Family name<input data-s="fname" maxlength="40" value="${esc(form.fname)}" placeholder="The Garcias" autocomplete="off"></label>` : ''}`,
       account: () => under(13) && !isKid() ? (!FAMILY ? '<h1>Save your progress</h1><p class="lead">Accounts are for ages 13 and up. Your plan stays on this phone.</p>' : '<h1>Save your progress</h1><p class="lead">You need a grown-up for this part. Ask them to start a family in Reset and give you the kid code. Then you can make an account in Settings.</p><p class="note">For now, everything stays on this phone.</p>') : `<h1>Save your progress</h1><p class="lead">Make an account and everything comes back if you delete the app or get a new phone.</p>${acctFields()}<button type="button" class="link" style="margin-top:12px" data-a="skip-account">Skip for now</button>`,
       help: () => `<h1>What do you want help with?</h1><p class="lead">Pick as many as you like. You can change them later.</p><div class="picks">${Object.entries(D.STRUGGLES).map(([k, x]) => `<button class="pickb" data-a="pick" data-v="${k}" aria-pressed="${has(k)}">${ico(x.icon)}<span>${x.name}</span>${dot}</button>`).join('')}</div>
         <form id="ownform" class="add" style="margin-top:14px"><input name="own" maxlength="80" placeholder="Something else? Say it your way" aria-label="Something else" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>${S.struggles.filter(x => x.kind === 'own').map(x => `<div class="tag"><span>${esc(x.title)}</span><button data-a="unpick" data-id="${x.id}" aria-label="Remove ${esc(x.title)}">${ico('x')}</button></div>`).join('')}`,
-      days: () => `<h1>What do your days look like?</h1>${scheduleFields()}`,
+      days: () => `<h1>What do your days look like?</h1>${scheduleFields()}${peakField()}`,
+      needs: () => needsQ('h1'), musts: () => mustsQ('h1'),
       quit: () => `<h1>Your quitting plan</h1>${quitFields()}`,
       extras: () => `<h1>Want workouts or meals?</h1><p class="lead">Turn on only what helps. The rest stays out of your way.</p>${sw('mod', 'workout', S.on.workout, 'Workouts', 'Picked for you, with moving pictures.')}${S.on.workout ? `<div class="sub">${fitFields()}</div>` : ''}${sw('mod', 'meals', S.on.meals, 'Meals and groceries', 'New ideas daily, with a shopping list.')}${S.on.meals ? `<div class="sub">${foodFields()}</div>` : ''}`,
-      plan: () => { const t = [...plan(), ...S.tasks].sort((a, b) => L.rel(S, L.mins(a.time)) - L.rel(S, L.mins(b.time))); return `<h1>${S.me.name ? esc(S.me.name) + ', here\u2019s' : 'Here\u2019s'} your starting plan</h1><p class="lead">Built around what you just told us \u2014 not a generic checklist. Turn off anything that doesn\u2019t fit, and add your own the way you\u2019d say them.</p>${quickBox()}<div class="list" style="margin-top:14px">${t.map(x => `<button class="task" role="checkbox" aria-checked="${!off[x.id]}" data-a="keep" data-id="${x.id}">${dot}<span class="tx"><b>${esc(x.title)}</b><small>${L.clock(L.mins(x.time))}, ${L.whenText(x, today())}</small></span></button>`).join('')}</div><h3 class="q">Pick a look</h3>${themePick()}`; }
+      plan: () => `<h1>${S.me.name ? esc(S.me.name) + ', here\u2019s' : 'Here\u2019s'} your day</h1>${dayView()}<h3 class="q">Something missing?</h3>${quickBox()}<h3 class="q">Pick a look</h3>${themePick()}${aiOn() ? '<p class="small mute" style="margin-top:18px">The coach and planner use AI. What you write to them, your tasks, your usual times and, when you bring it up, what you\u2019re quitting go to Cloudflare\u2019s AI for an answer. You can turn it off in Settings, What Reset stores.</p>' : ''}`
     };
     return `<div class="setup"><div class="prog" role="progressbar" aria-label="Setup" aria-valuemin="1" aria-valuemax="${l.length}" aria-valuenow="${step + 1}">${l.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div><div class="body">${B[id]()}</div><p class="err" id="err" role="alert"></p><div class="foot">${step ? `<button class="btn soft back" data-a="step" data-v="-1" aria-label="Back">${ico('left')}</button>` : ''}<button class="btn" data-a="step" data-v="1">${id === 'plan' ? 'Start my plan' : id === 'name' ? 'Let\u2019s go' : 'Next'}</button></div></div>`;
   }
@@ -173,9 +177,54 @@
     return '';
   }
 
+  /* ---------- the routine survey: a few answers become a regular day ---------- */
+  let sv = { i: 0, at: {}, was: '' };
+  const SV = ['needs', 'musts', 'days', 'day'], kid = x => under(18) && x;
+  const peakField = () => `<h3 class="q">I have the most energy in the</h3>${seg('rt-peak', [['morning', 'Morning'], ['afternoon', 'Afternoon'], ['evening', 'Evening']], S.rt.peak, 'Best time')}`;
+  const needsQ = h => `<${h}>What do you want more of?</${h}><p class="lead">Pick up to four. Fewer is easier to stick to.</p><div class="picks">${Object.entries(RT.NEEDS).filter(([, x]) => !kid(x.grown)).map(([k, x]) => `<button type="button" class="pickb" data-a="rt-need" data-v="${k}" aria-pressed="${S.rt.needs.includes(k)}">${ico(x.icon)}<span>${x.name}</span>${dot}</button>`).join('')}</div>`;
+  const mustsQ = h => `<${h}>What has to happen every day?</${h}><p class="lead">These always get a place. Skip this if nothing fits.</p>${chips('rt-must', Object.entries(RT.MUSTS).filter(([, x]) => !kid(x[2])).map(([k, x]) => [k, x[0]]), x => S.rt.musts.includes(x), 'Every day')}
+    <form id="rtown" class="add" style="margin-top:18px"><input name="own" maxlength="100" placeholder="Like: practice at 6" aria-label="Something else" autocomplete="off" enterkeyhint="done"><button class="btn">Add</button></form>${S.rt.own.map((x, i) => `<div class="tag"><span>${esc(x.title)}<small class="mute"> ${x.time ? L.clock(L.mins(x.time)) + ', ' : ''}${L.whenText(x, today())}</small></span><button type="button" data-a="rt-unown" data-v="${i}" aria-label="Remove ${esc(x.title)}">${ico('x')}</button></div>`).join('')}`;
+  /* What is already set, and what the routine adds around it. Times changed by hand win. */
+  const setTasks = () => S.me.ready ? S.tasks.filter(x => x.id[0] !== 'r') : [...plan(), ...S.tasks];
+  const rtMade = () => RT.make(S, today(), setTasks().filter(x => !off[x.id]).map(rtAt), sv.at);
+  const rtAt = x => sv.at[x.id] ? { ...x, time: sv.at[x.id] } : x;
+  /* The day as daylight, from getting up to bed. The dark parts are taken. */
+  function dayline(all) {
+    const w = L.rel(S, L.mins(S.me.wake)), b = L.rel(S, L.mins(S.me.bed)) || 1439, span = Math.max(60, b - w), d = S.me.role !== 'none' && S.me.days.length ? S.me.days[0] : 1, x = m => Math.max(0, Math.min(100, (m - w) / span * 100)).toFixed(2);
+    const box = (a, len, c, l = '') => `<i class="${c}" style="left:${x(a)}%;width:${Math.max(.8, x(a + len) - x(a)).toFixed(2)}%">${l}</i>`, st = L.rel(S, L.mins(S.me.start)), en = L.rel(S, L.mins(S.me.end)), busy = S.me.role !== 'none' && S.me.days.length && en > st;
+    const list = all.filter(t => t.days.includes(d) && t.id !== 'pbed');
+    return `<div class="dayline" role="img" aria-label="Your day from ${L.clock(L.mins(S.me.wake))} to ${L.clock(L.mins(S.me.bed))}, with ${list.length} things in it">${busy ? box(st, en - st, 'job', `<span>${{ school: 'School', work: 'Work', both: 'Work and school' }[S.me.role]}</span>`) : ''}${list.map(t => box(L.rel(S, L.mins(t.time)), t.len || RT.LEN[t.id] || 15, 'bit')).join('')}</div><div class="dayends"><span>${L.clock(L.mins(S.me.wake))}</span><span>${L.clock(L.mins(S.me.bed))}</span></div>`;
+  }
+  function dayView() {
+    const mine = rtMade(), old = setTasks().map(rtAt).filter(x => x.days.length || x.date === today()), all = [...old, ...mine].sort((a, b) => L.rel(S, L.mins(a.time)) - L.rel(S, L.mins(b.time)));
+    const row = x => { const made = x.id[0] === 'r', set = !made && S.me.ready, small = [x.days.length === 7 ? '' : L.whenText(x, today()), made ? x.why && (S.rt.needs.some(k => RT.NEEDS[k] && RT.NEEDS[k].name === x.why) ? `For ${x.why[0].toLowerCase() + x.why.slice(1)}` : x.why) : set ? 'Already in your day' : ''].filter(Boolean).join('. ');
+      return `<div class="rt-row${off[x.id] ? ' off' : ''}">${set ? `<span class="rt-t">${L.clock(L.mins(x.time))}</span>` : `<input type="time" class="rt-t" data-rt="${esc(x.id)}" value="${x.time}" aria-label="Time for ${esc(x.title)}">`}<span class="tx"><b>${esc(x.title)}</b>${small ? `<small>${small}</small>` : ''}</span>${set ? '' : `<button type="button" role="checkbox" aria-checked="${!off[x.id]}" aria-label="Keep ${esc(x.title)}" data-a="keep" data-id="${esc(x.id)}">${dot}</button>`}</div>`; };
+    const most = all.filter(x => x.days.length !== 1), rare = all.filter(x => x.days.length === 1), parts = ['Morning', 'Afternoon', 'Evening'].map(p => [p, most.filter(x => L.partOf(S, x) === p)]).filter(p => p[1].length);
+    return `<p class="lead">Same shape every day, so it gets easier. Tap a time to change it, or untick what doesn\u2019t fit.</p>${dayline(all.filter(x => !off[x.id]))}<h3 class="q">How full should it be?</h3>${seg('rt-load', [['light', 'Light'], ['steady', 'Steady'], ['full', 'Full']], S.rt.load, 'How full')}${parts.map(([n, l]) => `<h3 class="q">${n}</h3><div class="list">${l.map(row).join('')}</div>`).join('')}${rare.length ? `<h3 class="q">Once a week</h3><div class="list">${rare.map(row).join('')}</div>` : ''}`;
+  }
+  function surveySheet(start) {
+    if (start) { sv = { i: 0, at: {}, was: JSON.stringify([S.tasks, S.rt, S.me]) }; off = {}; editing = 'schedule'; }
+    const id = SV[sv.i], was = isOpen() && !!$('.sv', sheet), body = { needs: () => needsQ('h2'), musts: () => mustsQ('h2'), days: () => `<h2>When does your day run?</h2>${scheduleFields()}${peakField()}`, day: () => `<h2>${S.me.name ? `${esc(S.me.name)}, here\u2019s` : 'Here\u2019s'} your day</h2>${dayView()}` }[id]();
+    if (!was) {
+      const from = isOpen(); clearInterval(timer); timer = null; delete sheet.dataset.nag; delete sheet.dataset.chat; sheet.dataset.sv = ''; shown = 'Routine';
+      sheet.innerHTML = `<div class="ch sv"><div class="ch-sky" aria-hidden="true"><i></i><b></b></div><header class="sh-top"><h2 id="sheet-title" tabindex="-1">Your routine</h2><button class="icon-btn" data-a="close" aria-label="Close">${ico('x')}</button></header><div class="ch-scroll"><div class="sv-q"></div></div><div class="ch-foot"><p class="err" id="err" role="alert"></p><div class="sv-nav"></div></div></div>`;
+      if (!sheet.open) sheet.showModal(); fitChat(); S2.show(); if (!from && !(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ''); $('#sheet-title').focus({ preventScroll: true });
+    }
+    const root = $('.sv', sheet), q = $('.sv-q', sheet), moved = q.dataset.q !== id, dir = Math.sign(sv.i - (+root.dataset.i || 0)); root.dataset.i = sv.i; root.style.setProperty('--p', sv.i / (SV.length - 1));
+    if (moved) { q.dataset.q = id; q.innerHTML = body; $('.ch-scroll', sheet).scrollTop = 0; $('#err').textContent = ''; if (was) M.enter(q, dir); } else M.morph(q, body);
+    $('.sv-nav', sheet).innerHTML = `${sv.i ? `<button type="button" class="btn soft back" data-a="sv-go" data-v="-1" aria-label="Back">${ico('left')}</button>` : ''}<button type="button" class="btn" data-a="sv-go" data-v="1">${id === 'day' ? 'Use this routine' : id === 'days' ? 'Build my day' : 'Next'}</button>`;
+  }
+  /* Made in the evening, the morning isn't counted as missed: what has already passed today starts tomorrow. */
+  const fromNow = x => { const old = S.tasks.find(q => q.id === x.id && q.days.length); return old && old.from ? { ...x, from: old.from } : L.rel(S, L.mins(x.time)) < L.rel(S, nowMin()) - 15 ? { ...x, from: L.addDays(today(), 1) } : x; };
+  const keepMade = () => rtMade().filter(x => !off[x.id]).map(({ why, len, ...x }) => fromNow(x));
+  const askAgain = () => { save(); if (S.me.ready && isOpen() && $('.sv', sheet)) surveySheet(); else render(); };
+
   /* ---------- tasks ---------- */
   function quickBox() { return `<form id="quick" class="quick"><span>${ico('plus')}</span><input name="q" maxlength="400" value="${esc(quick)}" placeholder="Try: Gym every Mon at 5pm" aria-label="Add a task" autocomplete="off" enterkeyhint="done"><button class="btn" aria-label="Add task">Add</button></form><p class="hint" id="hint" aria-live="polite">${hint()}</p>`; }
-  const hint = () => { const p = L.parseTask(quick, base()); return p ? `<b>${esc(p.title)}</b>, ${L.whenText(p, today())} at ${L.clock(L.mins(p.time || nextSlot()))}` : S.me.ready && L.ownOn(S, base()) >= capNow() - 2 && capNow() < 999 ? `${L.ownOn(S, base())} of ${capNow()} tasks of your own ${base() === today() ? 'today' : 'that day'}` : ''; };
+  const hint = () => { const p = L.parseTask(quick, base()), ask = quick ? '' : onceAsk(); return ask ? ask : p ? `<b>${esc(p.title)}</b>, ${L.whenText(p, today())} at ${L.clock(L.mins(p.time || nextSlot()))}` : S.me.ready && L.ownOn(S, base()) >= capNow() - 2 && capNow() < 999 ? `${L.ownOn(S, base())} of ${capNow()} tasks of your own ${base() === today() ? 'today' : 'that day'}` : ''; };
+  /* Something added for one day: offer to make it part of the routine, without getting in the way. */
+  let once = null;
+  const onceAsk = () => once && once.k === base() && once.ids.every(i => S.tasks.some(t => t.id === i && t.date)) ? `Added ${once.k === today() ? 'just for today' : `just for ${dayWord(once.k)}`}. Make it regular? <span class="presets"><button type="button" class="link" data-a="regular" data-v="0123456">Every day</button><button type="button" class="link" data-a="regular" data-v="12345">Weekdays</button><button type="button" class="link" data-a="regular" data-v="${L.wd(once.k)}">${fmt(once.k, { weekday: 'long' })}s</button></span>` : '';
   const base = () => S.me.ready && sel > today() ? sel : today();
   const nextSlot = () => { const m = Math.ceil((nowMin() + 5) / 30) * 30; return L.hhmm(base() === today() && L.rel(S, m) > L.rel(S, nowMin()) ? m : 540); };
   const taskFrom = p => ({ id: uid('t'), title: p.title, time: p.time || nextSlot(), days: p.days, area: p.area, ...(p.date ? { date: p.date } : { from: today() }) });
@@ -186,7 +235,7 @@
   function addQuick(text) {
     let l = L.parseMany(text, base()).map(taskFrom); if (!l.length) return toast('Write what you want to do.');
     const room = L.fitRoom(S, l, Date.now(), capNow()); l = room.ok; if (!l.length) return outOfRoom(room);
-    S.tasks.push(...l); quick = ''; save(); render(); if (room.no.length) return outOfRoom(room); const i = $('#quick input'); if (i) i.focus({ preventScroll: true });
+    S.tasks.push(...l); quick = ''; const o = l.filter(x => x.date === base()); once = o.length && o.length === l.length ? { k: base(), ids: o.map(x => x.id) } : null; save(); render(); if (room.no.length) return outOfRoom(room); const i = $('#quick input'); if (i) i.focus({ preventScroll: true });
     const hidden = l.length === 1 && S.me.ready && !L.tasksFor(S, sel).includes(l[0]);
     toast(l.length > 1 ? `${l.length} tasks added.` : hidden ? `Added for ${L.whenText(l[0], today())}.` : 'Task added.', () => { S.tasks = S.tasks.filter(t => !l.includes(t)); });
   }
@@ -242,35 +291,85 @@
   function plannerSheet() {
     /* once a day, someone who cancelled gets the sad version before the planner */
     if (S.me.lapsed && !pro() && cried !== today()) { cried = today(); return nagSheet(); }
-    draft = [];
-    open('Plan my day', `<p class="brief">${briefing()}</p><form id="planform"><label class="f" for="plantext">What are you doing today?</label><textarea id="plantext" name="q" rows="4" maxlength="600" placeholder="Work 9 to 5, gym after work, call mom tonight">${esc(said)}</textarea>${!pro() ? `<button type="button" class="btn soft mic" data-a="nag">${ico('mic')}<span>Talk (Zen)</span></button>` : SR ? `<button type="button" class="btn soft mic" data-a="talk" aria-pressed="false">${ico('mic')}<span>Talk</span></button>` : ''}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">Fit it into my day</button></form><div id="planout" aria-live="polite"></div>${pro() ? '' : '<button type="button" class="nag" data-a="nag">You\u2019re on the basic planner. See plans</button>'}<p class="small mute" style="margin-top:14px">The planner works on your phone and sends nothing to Reset.${SR ? ' If you use Talk, your browser\u2019s speech service turns your voice into text.' : ' You can use the microphone on your keyboard to speak.'}</p>`);
+    draft = []; planNote = '';
+    open('Plan my day', `<p class="brief">${briefing()}</p><form id="planform"><label class="f" for="plantext">What are you doing today?</label><textarea id="plantext" name="q" rows="5" maxlength="1200" placeholder="Work 9 to 5, gym after work, call mom tonight">${esc(said)}</textarea>${!pro() ? `<button type="button" class="btn soft mic" data-a="nag">${ico('mic')}<span>Talk (Zen)</span></button>` : SR ? `<button type="button" class="btn soft mic" data-a="talk" aria-pressed="false">${ico('mic')}<span>Talk</span></button>` : ''}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:10px">Fit it into my day</button></form><div id="planout" aria-live="polite"></div>${pro() ? '' : '<button type="button" class="nag" data-a="nag">You\u2019re on the basic planner. See plans</button>'}<p class="small mute" id="planfoot" style="margin-top:14px">${aiOn() && pro() ? 'AI plans this. What you write, your tasks and your usual times go to Cloudflare\u2019s AI. <button type="button" class="link" data-a="page" data-v="data">What\u2019s sent</button>' : 'The planner works on your phone and sends nothing to Reset.'}${SR ? ' If you use Talk, your browser\u2019s speech service turns your voice into text.' : ' You can use the microphone on your keyboard to speak.'}</p>`);
   }
+  let planNote = '', planAI = false;
+  const longText = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`;
+  const dayWord = k => k === today() ? 'today' : k === L.addDays(today(), 1) ? 'tomorrow' : fmt(k, { weekday: 'long', month: 'short', day: 'numeric' });
+  const draftDay = l => { const d = [...new Set(l.map(x => x.days.length ? 'r' : x.date))]; return d.length === 1 && d[0] !== 'r' ? d[0] : ''; };
+  const canAdd = x => !x.had && !x.full && !x.locked && !x.past && !!x.time;
+  const planBlock = (x, one) => x.locked ? 'Included with Zen' : x.full ? 'No free time left' : x.past ? 'This time has passed' : x.had ? 'Already on your list' : x.clash ? `Overlaps ${esc(x.clash)}` : `${longText(x.dur)}${x.days.length ? `, ${L.whenText(x, today())}` : one ? '' : `, ${dayWord(x.date)}`}`;
+  /* The plan replaces the form, so nothing shows through behind it. "Start over" brings the form back. */
   function showDraft() {
-    const out = $('#planout'), n = draft.length;
-    out.innerHTML = n ? `<h3 class="q">Here\u2019s your day</h3><div class="list">${draft.map((x, i) => `<div class="item a-${x.area}"><div class="task"><span class="at">${x.time ? L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>') : '--'}</span><span class="tx"><b>${esc(x.title)}</b><small>${x.locked ? 'Included with Zen' : x.full ? 'No free time left today' : x.had ? 'Already on your list' : x.clash ? `Overlaps ${esc(x.clash)}` : `${x.dur} min${x.days.length ? ', repeats' : x.date !== today() ? `, ${L.whenText(x, today())}` : ''}`}</small></span></div><button type="button" class="side" data-a="plan-drop" data-v="${i}" aria-label="Leave out ${esc(x.title)}">${ico('x')}</button></div>`).join('')}</div><button type="button" class="btn" style="margin-top:14px" data-a="plan-add">Add to my day</button>${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}` : '';
+    const out = $('#planout'), form = $('#planform'), n = draft.length, one = draftDay(draft); if (!out) return;
+    form.hidden = !!n; $('.brief', sheet)?.toggleAttribute('hidden', !!n); const foot = $('#planfoot'); if (foot) foot.hidden = !!n;
+    out.innerHTML = n ? `${planNote ? `<div class="bubble plan-say">${planNote}</div>` : ''}<h3 class="q">${one ? `Your plan for ${dayWord(one)}` : 'Your plan'}</h3><div class="list">${draft.map((x, i) => `<div class="item a-${x.area}${canAdd(x) ? '' : ' off'}"><div class="task"><span class="at">${x.time ? L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>') : '--'}</span><span class="tx"><b>${esc(x.title)}</b><small>${planBlock(x, one)}</small></span></div><button type="button" class="side" data-a="plan-drop" data-v="${i}" aria-label="Leave out ${esc(x.title)}">${ico('x')}</button></div>`).join('')}</div>${keepAsk(draft)}${planAI ? `<form id="planfix" class="coach-input"><input name="q" maxlength="600" placeholder="Change something" aria-label="Change the plan" autocomplete="off" enterkeyhint="send"><button aria-label="Send">${ico('send')}</button></form><p class="err" id="fixerr" role="alert"></p>` : ''}<div class="acts2"><button type="button" class="link quiet" data-a="plan-over">Start over</button></div>${planAI ? '<p class="small mute">Planned by AI. It can be wrong, so check the times.</p>' : ''}${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}` : '';
   }
-  function buildDraft(text) {
-    said = text; draft = L.planDay(S, text, today(), nowMin(), !pro()); $('#err').textContent = draft.length ? '' : 'Tell me at least one thing you\u2019re doing.'; showDraft();
-    if (draft.length) $('#planout').scrollIntoView({ block: 'start' });
+  /* AI when it is on. If it can't be reached, the phone makes a simpler plan and says so. */
+  async function buildDraft(text) {
+    said = String(text || '').trim(); $('#err').textContent = ''; if (!said) { $('#err').textContent = 'Tell me at least one thing you\u2019re doing.'; return; }
+    if (L.coachIntent(said) === 'crisis') { $('#planout').innerHTML = `<div class="bubble plan-say" style="margin-top:18px">${coachReply(said)}</div>`; return; }
+    if (!(pro() && aiOn())) return phoneDraft('');
+    const btn = $('#planform .btn:not(.soft)'), label = btn.textContent; btn.disabled = true; btn.textContent = 'Reading your day'; btn.classList.add('busy');
+    const a = await aiCall(said, []); if (!btn.isConnected) return;
+    btn.disabled = false; btn.textContent = label; btn.classList.remove('busy');
+    if (a.err) return phoneDraft(a.err);
+    draft = L.fromAI(S, a.plan, today(), nowMin()); planAI = true; planNote = talkHtml(a.reply);
+    if (!draft.length) { $('#planout').innerHTML = `<div class="bubble plan-say" style="margin-top:18px">${planNote || 'Tell me at least one thing you\u2019re doing.'}</div>`; return; }
+    showDraft(); sheet.scrollTo({ top: 0 });
   }
-  function addDraft() {
-    const want = draft.filter(x => !x.had && !x.full && !x.locked && x.time).map(x => ({ id: uid('t'), title: x.title, time: x.time, days: [...x.days], area: x.area, ...(x.days.length ? { from: today() } : { date: x.date }) }));
+  function phoneDraft(why) {
+    planAI = false; planNote = why ? `${why} Here\u2019s a simpler plan made on your phone.` : ''; draft = L.planText(S, said, today(), nowMin(), !pro());
+    if (!draft.length) { $('#planform').hidden = false; $('#planout').innerHTML = ''; $('#err').textContent = why || 'Tell me at least one thing you\u2019re doing.'; return; }
+    showDraft(); sheet.scrollTo({ top: 0 });
+  }
+  async function fixDraft(text, form) {
+    if (!text.trim()) return; if (L.coachIntent(text) === 'crisis') { form.outerHTML = `<div class="bubble plan-say">${coachReply(text)}</div>`; return; } const i = $('input', form), b = $('button', form); i.disabled = b.disabled = true; form.classList.add('busy');
+    const a = await aiCall(text, [{ me: true, t: said }, { me: false, t: planNote.replace(/<[^>]+>/g, ' ') }], draft); if (!form.isConnected) return;
+    const next = a.err ? [] : L.fromAI(S, a.plan, today(), nowMin());
+    if (!next.length) { i.disabled = b.disabled = false; form.classList.remove('busy'); $('#fixerr').textContent = a.err || a.reply || 'I couldn\u2019t change that. Try saying it another way.'; return; }
+    draft = next; planNote = talkHtml(a.reply); showDraft(); sheet.scrollTo({ top: 0 });
+  }
+  /* Everything new gets the same question: only this once, or part of the routine? */
+  function keepAsk(l, i = '') {
+    const ones = l.filter(x => canAdd(x) && !x.days.length), one = draftDay(ones), n = ones.length;
+    if (!n) return `<button type="button" class="btn" style="margin-top:18px" data-a="plan-add" data-v="${i}">Add to my routine</button>`;
+    return `<p class="keepq">${n > 1 ? 'Are these' : 'Is this'} just for ${one ? dayWord(one) : 'this once'}, or part of your routine?</p><div class="two"><button type="button" class="btn" data-a="plan-add" data-v="${i}">Just ${one === today() ? 'today' : one && one === L.addDays(today(), 1) ? 'tomorrow' : 'this once'}</button><button type="button" class="btn soft" data-a="plan-keep" data-v="${i}">Make it regular</button></div>`;
+  }
+  let kp = null;
+  function keepBody() {
+    const n = kp.on.length, rest = kp.list.length - n;
+    return `${kp.list.length > 1 ? `<h3 class="q" style="margin-top:6px">Which ones repeat?</h3><div class="list">${kp.list.map((x, i) => `<button type="button" class="task" role="checkbox" aria-checked="${kp.on.includes(i)}" data-a="kp-on" data-v="${i}"><span class="at">${L.clock(L.mins(x.time)).replace(/\s?([AP]M)$/i, '<small>$1</small>')}</span><span class="tx"><b>${esc(x.title)}</b></span>${dot}</button>`).join('')}</div>` : `<p class="brief">${esc(kp.list[0].title)} at ${L.clock(L.mins(kp.list[0].time))}</p>`}
+      <h3 class="q">On which days?</h3>${chips('kp-day', DAYS, x => kp.days.includes(x), 'Days')}<div class="presets"><button type="button" class="link" data-a="kp-set" data-v="0123456">Every day</button><button type="button" class="link" data-a="kp-set" data-v="12345">Weekdays</button><button type="button" class="link" data-a="kp-set" data-v="06">Weekends</button></div>
+      ${rest ? `<p class="small mute" style="margin-top:14px">The other ${rest === 1 ? 'one is' : `${rest} are`} added just this once.</p>` : ''}<button type="button" class="btn" style="margin-top:22px" data-a="kp-save" ${n && kp.days.length ? '' : 'disabled'}>Add to my routine</button>`;
+  }
+  function keepSheet() {
+    const list = draft.filter(x => canAdd(x) && !x.days.length); if (!list.length) return addDraft();
+    kp = { list, on: list.map((_, i) => i), days: [...L.ALL] }; open('Make it regular', `<div id="keepbody">${keepBody()}</div>`);
+  }
+  const keepDraw = () => M.morph($('#keepbody'), keepBody());
+  function addDraft(regular = []) {
+    const one = x => ({ id: uid('t'), title: x.title, time: x.time, days: [], area: x.area, date: x.date });
+    /* A regular task planned for a day outside its week still shows on the day it was planned for. */
+    const want = draft.filter(canAdd).flatMap(x => regular.includes(x) ? [{ ...one(x), date: undefined, days: [...kp.days], from: x.date }, ...(kp.days.includes(L.wd(x.date)) ? [] : [one(x)])].map(({ date, ...o }) => date ? { ...o, date } : o) : x.days.length ? [{ id: uid('t'), title: x.title, time: x.time, days: [...x.days], area: x.area, from: today() }] : [one(x)]);
     if (!want.length) return toast('There\u2019s nothing new to add.');
     const room = L.fitRoom(S, want, Date.now(), capNow()), add = room.ok; if (!add.length) return outOfRoom(room);
-    const old = [...S.tasks]; S.tasks = [...S.tasks, ...add]; said = ''; save(); close(); tab = 'today'; sel = today(); render(true); toast(`${add.length} added to your day.`, () => { S.tasks = old; }); if (room.no.length) outOfRoom(room); else if (!pro()) nagSheet();
+    const old = [...S.tasks]; S.tasks = [...S.tasks, ...add]; said = ''; const first = add.map(x => x.date || x.from || today()).sort()[0]; save(); close(); tab = 'today'; sel = first; render(true); toast(regular.length ? `${regular.length === 1 ? 'It\u2019s' : `${regular.length} things are`} part of your routine now.` : `${add.length} added to ${dayWord(first)}.`, () => { S.tasks = old; }); if (room.no.length) outOfRoom(room); else if (!pro()) nagSheet();
   }
+  const grow = b => { if (b.closest('.composer')) { b.style.height = 'auto'; b.style.height = `${Math.min(b.scrollHeight, 132)}px`; } };
   function talk(btn) {
     if (rec) return rec.stop();
-    const box = $('#plantext'), base = box.value.trim(), label = t => { btn.setAttribute('aria-pressed', t); $('span', btn).textContent = t ? 'Listening. Tap to stop' : 'Talk'; };
+    const box = $('[name=q]', btn.closest('form')), base = box.value.trim(), label = t => { btn.setAttribute('aria-pressed', t); const s = $('span', btn); if (s) s.textContent = t ? 'Listening. Tap to stop' : 'Talk'; else btn.setAttribute('aria-label', t ? 'Stop listening' : 'Talk'); };
     rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = e => { box.value = `${base}${base ? ', ' : ''}${[...e.results].map(r => r[0].transcript.trim()).join(', ')}`.slice(0, 600); };
-    rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast(e.error === 'not-allowed' ? 'Allow the microphone to talk, or type instead.' : 'Couldn\u2019t hear you. Type it, or use your keyboard\u2019s microphone.'); };
+    rec.onresult = e => { box.value = `${base}${base ? ', ' : ''}${[...e.results].map(r => r[0].transcript.trim()).join(', ')}`.slice(0, box.maxLength); grow(box); };
+    rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') toast(e.error === 'not-allowed' ? 'The microphone is blocked here. Type it, or allow the microphone in your browser\u2019s settings.' : 'Couldn\u2019t hear you. Type it, or use your keyboard\u2019s microphone.'); };
     rec.onend = () => { rec = null; if (btn.isConnected) label(false); };
     try { rec.start(); label(true); } catch (_) { rec = null; toast('Talking isn\u2019t available here. Use your keyboard\u2019s microphone.'); }
   }
-  /* The coach: the first thing on Today. It runs on the phone, and nothing you type is sent anywhere. */
+  /* The coach. */
   let chat = [], chatDay = '';
-  const said_ = (me, html) => chat.push({ me, html });
+  const said_ = (me, html, note) => chat.push({ me, html, note });
   function greeting(short) {
     const h = new Date().getHours(), t = today(), clear = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null, y = L.progress(S, L.addDays(t, -1), t);
     const hi = `Hi${S.me.name ? ' ' + esc(S.me.name) : ''}.`;
@@ -279,34 +378,118 @@
     const hard = rank() >= 2 ? L.hardHour(S) : null, warn = hard !== null && (hard - h + 24) % 24 <= 3 && hard !== h ? ` Around ${L.clock(hard * 60)} is usually hard for you. Want something lined up before then?` : '';
     return `${hi}${short ? '' : streak}${warn}${h >= 18 ? ' How did today go?' : (y.done ? back : '') || ' What\u2019s your day look like?'}`;
   }
-  const coachChips = () => `<div class="deck">${[['Plan my day', 'planner', 'plan'], ['I\u2019m craving', 'coach-crave', 'wind'], ['What\u2019s next?', 'coach-next', 'list'], ['How I\u2019m doing', 'coach-progress', 'chart'], ['Rescue my day', 'rescue', 'rescue'], ['Focus timer', 'focus', 'target']].map(([l, a, i]) => `<button type="button" data-a="${a}">${ico(i)}<span>${l}</span></button>`).join('')}</div>`;
-  const coachInput = id => `<form id="${id}" class="coach-input"><input name="q" maxlength="300" placeholder="What are you doing today?" aria-label="Message your coach" autocomplete="off" enterkeyhint="send"><button aria-label="Send">${ico('send')}</button></form>`;
-  /* On Today the coach is not a box: it speaks in one line, then shows the next thing, a place to type, and what it can do. */
-  const coachCard = next => `<section class="coach" aria-label="Your coach"><p class="say">${greeting(true)}</p>${next}${coachInput('coachform')}${coachChips()}</section>`;
-  /* AI replies are off until turned on: they are the one thing here that leaves the phone. Safety replies never do. */
-  const aiOk = () => S.me.age >= 13;
-  const aiOffer = () => S.me.ai || !aiOk() ? '' : `<div class="card aioffer"><b>Turn on AI replies?</b><p class="small mute">What you type to the coach, your task names for today and your days clear go to Cloudflare\u2019s AI to write a reply. Cloudflare says it doesn\u2019t keep them or train on them. ${PAYWALL ? 'Free: 5 replies a day, 30 a month.' : 'While Reset is being tested: up to 50 replies a day.'}</p><button type="button" class="btn" data-a="ai-on">Turn on</button></div>`;
-  function coachContext() {
-    const k = today(), c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
-    return [`Time now: ${L.clock(nowMin())}`, c === null ? '' : `Days without ${quitName()}: ${c}`, `Today: ${L.tasksFor(S, k).slice(0, 12).map(t => `${L.clock(L.mins(t.time))} ${t.title}${isDone(k, t.id) ? ' (done)' : ''}`).join('; ') || 'nothing planned'}`].filter(Boolean).join('\n').slice(0, 700);
+  /* The coach lives behind the chat button. Today keeps one line, the next thing, and Plan my day. */
+  const coachCard = next => `<section class="coach" aria-label="Today at a glance"><p class="say">${greeting(true)}</p>${next}${bar('planner', 'Plan my day', 'plan', 'Say it or type it. It finds the time.')}${S.rt.at ? '' : bar('routine', 'Build my routine', 'sun', 'Three questions, then a day that fits.')}</section>`;
+  /* What the coach can do right now, read from the day itself, most useful first. */
+  function coachMoves() {
+    const k = today(), l = L.tasksFor(S, k), open_ = l.filter(x => !isDone(k, x.id)), now = L.rel(S, nowMin()), late = open_.filter(x => L.rel(S, L.mins(x.time)) < now - 15), next = L.nextTask(S, k, nowMin()), h = new Date().getHours();
+    return [
+      late.length > 1 && ['rescue', 'rescue', 'Rescue my day', `${late.length} things slipped. Fit them in later.`],
+      ['planner', 'plan', h >= 18 ? 'Plan tomorrow' : 'Plan my day', 'Say it or type it. It finds the time.'],
+      !S.rt.at && ['routine', 'sun', 'Build my routine', 'Three questions, then a day that fits.'],
+      S.on.quit && ['coach-crave', 'wind', 'I\u2019m craving', 'Get through the next few minutes.'],
+      open_.length > 0 && ['coach-next', 'list', 'What\u2019s next?', next ? `${esc(next.title)}, ${L.clock(L.mins(next.time))}` : `${open_.length} left today`],
+      ['coach-progress', 'chart', 'How I\u2019m doing', l.length ? `${l.length - open_.length} of ${l.length} done today` : 'Your streak so far'],
+      late.length < 2 && ['rescue', 'rescue', 'Rescue my day', 'Move what you missed.'],
+      ['focus', 'target', 'Focus timer', 'One thing, no distractions.'],
+      S.rt.at && ['routine', 'sun', 'Change my routine', 'Answer again and rebuild it.']
+    ].filter(Boolean);
   }
-  async function askAI(text, m) {
+  function opener() {
+    const h = new Date().getHours(), n = S.me.name ? `, ${esc(S.me.name)}` : '';
+    return h < 5 ? `Still up${n}?` : h < 12 ? `Good morning${n}. What does today need?` : h < 18 ? `What do you need right now${n}?` : `How did today go${n}?`;
+  }
+  /* AI is on from the start in most places. Europe's health-data rules need a clear yes first, and 16 or over in much of the EU,
+     so there it waits for "Turn on AI". The phone's time zone decides, and never leaves the phone. Turning AI off always sticks. */
+  const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; } };
+  const askFirst = () => /^(Europe|Arctic)\/|^Atlantic\/(Reykjavik|Canary|Madeira|Azores|Faroe)|^Africa\/Ceuta|^Asia\/(Nicosia|Famagusta)/.test(zone());
+  const aiOk = () => S.me.age >= (askFirst() && zone() !== 'Europe/London' ? 16 : 13);
+  const aiOn = () => aiOk() && !S.me.aiNo && (!askFirst() || !!S.me.aiYes);
+  /* Said when an AI chat starts and again as it goes on: every hour under 18, every three hours otherwise. */
+  let toldAI = 0;
+  const tellAI = () => { const late = chat.length > 2 && toldAI; if (Date.now() - toldAI < (under(18) ? 1 : 3) * 36e5) return; toldAI = Date.now(); said_(false, `<p><b>You\u2019re chatting with AI, not a human.</b> It doesn\u2019t have feelings and it can be wrong.${late ? ' You\u2019ve been here a while, so this is a good time for a break.' : ''}</p>`, true); };
+  /* What someone is quitting only goes along when the chat is about it. Planning a day doesn't need it. */
+  const HABIT = /\b(quit\w*|clean|sober|crav\w*|urges?|tempt\w*|streak|slip\w*|relaps\w*|clear|bored\w*|habit|smok\w*|vap(?:e|es|ed|ing)|weed|cannabis|drink(?:s|ing)?|drunk|alcohol|nicotine|cigarettes?|gambl\w*|porn)\b/i;
+  const aboutHabit = list => list.some(x => HABIT.test(x));
+  /* Everything the AI is told about someone's day. Nothing else leaves the phone. */
+  function coachContext(plan, habit) {
+    const k = today(), t = L.addDays(k, 1), n = new Date(), clean = x => String(x).replace(/\s+/g, ' ').slice(0, 80), line = l => l.slice(0, 24).map(x => `${L.clock(L.mins(x.time))} ${clean(x.title)}`).join('; ') || 'nothing';
+    const c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null, list = L.tasksFor(S, k), y = L.progress(S, L.addDays(k, -1), k), busy = S.me.role !== 'none' && S.me.days.length;
+    return [`Now: ${fmt(k, { weekday: 'long' })} ${k}, ${L.clock(n.getHours() * 60 + n.getMinutes())}`, `Tomorrow: ${fmt(t, { weekday: 'long' })} ${t}`,
+      `Usually gets up ${L.clock(L.mins(S.me.wake))}, in bed by ${L.clock(L.mins(S.me.bed))}.${busy ? ` ${{ school: 'School', work: 'Work', both: 'School and work' }[S.me.role]} usually starts ${L.clock(L.mins(S.me.start))}${S.rt.at ? ` and ends ${L.clock(L.mins(S.me.end))}` : ''} on ${L.whenText({ days: S.me.days }, k)}.` : ''}`,
+      c === null || !habit ? '' : `Quitting ${clean(quitName())}, ${c} ${c === 1 ? 'day' : 'days'} clear.`, y.total ? `Yesterday: ${y.done} of ${y.total} done.` : '',
+      `Still to do today: ${line(list.filter(x => !isDone(k, x.id)))}`, `Done today: ${line(list.filter(x => isDone(k, x.id)))}`, `Already on tomorrow's list: ${line(L.tasksFor(S, t))}`,
+      plan && plan.length ? `CURRENT DRAFT (not added yet): ${plan.map(x => `${x.days.length ? `every ${L.whenText(x, k)}` : x.date} ${x.time || ''} ${x.dur} min ${clean(x.title)}`).join('; ')}` : ''].filter(Boolean).join('\n').slice(0, 3900);
+  }
+  /* The answer as plain text: only line breaks and simple lists are kept. */
+  function talkHtml(text) {
+    let html = '', list = false;
+    for (const raw of String(text || '').replace(/\*\*|__|`/g, '').split(/\n+/)) {
+      const l = raw.trim(); if (!l) continue; const m = l.match(/^(?:[-*\u2022]|\d{1,2}[.)])\s+(.+)$/);
+      if (m) html += `${list ? '' : '<ul class="say-list">'}<li>${esc(m[1])}</li>`; else html += `${list ? '</ul>' : ''}<p>${esc(l.replace(/^#+\s*/, ''))}</p>`;
+      list = !!m;
+    }
+    return html + (list ? '</ul>' : '');
+  }
+  async function aiCall(text, hist, plan) {
     try {
-      const r = await fetch(SYNC + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ msg: text.slice(0, 300), ctx: coachContext(), ...(pro() && S.me.plusId ? { session: S.me.plusId } : {}) }), ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {}) });
-      if (r.status === 429) { const d = await r.json().catch(() => ({})); m.html = `${d.why === 'month' ? `You\u2019ve used this month\u2019s ${({ zen: 150, waterfall: 400, summit: 1000, test: 1000 })[d.tier] || 30} AI replies.` : d.why === 'day' ? `You\u2019ve used today\u2019s ${({ zen: 10, waterfall: 20, summit: 50, test: 50 })[d.tier] || 5} AI replies. More tomorrow.` : 'AI replies are full for today.'} I can still plan, check in and help with cravings.`; }
-      else if (!r.ok) throw new Error('ai');
-      else { const d = await r.json(); m.html = `${esc(d.reply)}<small class="ai-tag">AI reply. It can be wrong.${Number.isInteger(d.left) ? ` ${d.left} left this month, ${d.today} today.` : ''}</small>`; }
-    } catch (_) { m.html = 'I couldn\u2019t reach the AI just now. I can still plan, check in and help with cravings.'; }
-    if (isOpen() && $('.chat', sheet)) coachSheet();
+      const r = await fetch(SYNC + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ v: 2, msg: text.slice(0, 1500), ctx: coachContext(plan, aboutHabit([text, ...hist.filter(h => h.me).map(h => h.t)])), hist, ...(paid() && S.me.plusId ? { session: S.me.plusId } : {}) }), ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(45000) } : {}) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 429) return { err: d.why === 'month' ? 'You\u2019ve used this month\u2019s AI answers.' : d.why === 'day' ? 'You\u2019ve used today\u2019s AI answers. More tomorrow.' : d.why === 'busy' ? 'AI answers are full for today.' : 'That was a lot at once. Try again in a minute.' };
+      if (!r.ok || typeof d.reply !== 'string') throw new Error('ai');
+      return d;
+    } catch (_) { return { err: 'I couldn\u2019t reach the AI just now.' }; }
   }
+  const planList = (l, i) => { const one = draftDay(l); return `<ul class="plan-list">${l.map(x => `<li><b>${x.time ? L.clock(L.mins(x.time)) : '\u2013'}</b><span>${esc(x.title)}${canAdd(x) ? x.clash || x.days.length || !one ? ` <small>${planBlock(x, one)}</small>` : '' : ` <small>${planBlock(x, one)}</small>`}</span></li>`).join('')}</ul>${l.some(canAdd) ? keepAsk(l, i) : ''}`; };
+  async function askAI(text, m, kind) {
+    const i = chat.indexOf(m), hist = chat.slice(0, i - 1).filter(x => x.t).slice(-8).map(x => ({ me: !!x.me, t: x.t })), last = [...chat.slice(0, i)].reverse().find(x => x.draft && x.draft.length);
+    const a = await aiCall(text, hist, last && last.draft); m.busy = false;
+    if (a.err) { const local = kind === 'plan' ? coachReply(text, m) : ''; m.html = `<p>${a.err}${local ? '' : ' I can still plan your day, check in and help with cravings.'}</p>${local}`; }
+    else {
+      m.t = a.reply; m.html = talkHtml(a.reply); const l = L.fromAI(S, a.plan, today(), nowMin());
+      if (l.length) { m.draft = l; m.html += planList(l, i); }
+      if (a.crisis) m.html += '<a class="btn" href="tel:988">Call 988</a>';
+      else if (kind === 'craving') m.html += '<button type="button" class="btn" data-a="hard">Get through it now</button>';
+      else if (kind === 'slip') m.html += '<button type="button" class="btn soft" data-a="log-use" data-v="">Log it</button>';
+    }
+    m.fresh = true; if (chatOpen()) coachSheet(); else if (chat.includes(m)) $('#coachbtn').classList.add('new');
+  }
+  const coachFine = () => aiOn() ? 'AI, not a person or a therapist. It can be wrong. <button type="button" class="link" data-a="page" data-v="data">What it sees</button>' : `An automated planner, not a person or a therapist. It runs on your phone and sends nothing.${aiOk() ? ' If you turn on AI, what you write, your tasks, your usual times and, when you bring it up, what you\u2019re quitting go to Cloudflare\u2019s AI for an answer. <button type="button" class="link" data-a="ai-on">Turn on AI</button>' : ''}`;
+  const chatOpen = () => isOpen() && !!$('.chat', sheet);
+  const fitChat = () => { const v = window.visualViewport; if ((sheet.dataset.chat !== undefined || sheet.dataset.sv !== undefined) && v) { sheet.style.setProperty('--vh', `${v.height}px`); sheet.style.setProperty('--vt', `${v.offsetTop}px`); } };
+  if (window.visualViewport) for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, fitChat);
+  /* A new answer arrives word by word. Only how it looks: the whole text is there from the start for screen readers. */
+  function reveal(el) {
+    if (calm()) return; const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), nodes = []; while (walk.nextNode()) if (!walk.currentNode.parentElement.closest('button,a')) nodes.push(walk.currentNode);
+    let i = 0; for (const n of nodes) { const f = document.createDocumentFragment(); for (const w of n.textContent.split(/(\s+)/)) { if (!w.trim()) { f.append(w); continue; } const s = document.createElement('span'); s.className = 'w'; s.style.animationDelay = `${Math.min(i++ * 26, 2400)}ms`; s.textContent = w; f.append(s); } n.replaceWith(f); }
+    for (const b of el.querySelectorAll('.btn')) { b.classList.add('w'); b.style.animationDelay = `${Math.min(i * 26, 2400) + 80}ms`; }
+  }
+  /* The chat. It opens into the photograph, and the sun in it brightens while the coach thinks. */
   function coachSheet() {
     if (chatDay !== today()) { chat = []; chatDay = today(); }
-    open('Your coach', `${aiOffer()}<div class="chat" role="log">${chat.map(m => `<div class="bubble${m.me ? ' me' : ''}">${m.html}</div>`).join('') || `<div class="bubble">${greeting()}</div>`}</div>${coachChips()}${coachInput('coachchat')}<p class="small mute" style="margin-top:10px">${S.me.ai ? 'An automated coach, not a person or a therapist. AI replies are on. <button type="button" class="link" data-a="ai-off">Turn off</button>' : 'An automated planner, not a person or a therapist. It runs on your phone and sends nothing.'}</p>`);
-    const last = $('.chat .bubble:last-child', sheet); if (last) last.scrollIntoView({ block: 'nearest' });
+    const was = chatOpen(), busy = chat.some(m => m.busy), talking = chat.length > 0;
+    if (!was) {
+      const from = isOpen(); clearInterval(timer); timer = null; delete sheet.dataset.nag; delete sheet.dataset.sv; sheet.dataset.chat = ''; shown = 'Your coach'; $('#coachbtn').classList.remove('new');
+      sheet.innerHTML = `<div class="ch"><div class="ch-sky" aria-hidden="true"><i></i><b></b></div><header class="sh-top"><h2 id="sheet-title" tabindex="-1">Coach</h2><button class="icon-btn" data-a="close" aria-label="Close">${ico('x')}</button></header><div class="ch-scroll"><div class="chat" role="log"></div><div class="ch-start"></div></div><div class="ch-foot"><div class="strip" role="group" aria-label="Quick actions"></div><form id="coachchat" class="composer"><textarea name="q" rows="1" maxlength="1000" placeholder="${aiOn() ? 'Ask your AI coach' : 'Tell me anything'}" aria-label="Message your coach" autocomplete="off" enterkeyhint="send"></textarea>${SR ? `<button type="button" class="mic" data-a="talk" aria-pressed="false" aria-label="Talk">${ico('mic')}</button>` : ''}<button class="go" aria-label="Send">${ico('send')}</button></form><p class="small mute fine"></p></div></div>`;
+      if (!sheet.open) sheet.showModal(); fitChat(); if (!from) S2.show();
+      if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ''); $('#sheet-title').focus({ preventScroll: true });
+    }
+    const root = $('.ch', sheet), log = $('.chat', sheet), moves = coachMoves(); root.classList.toggle('talking', talking); root.classList.toggle('busy', busy);
+    $('.ch-start', sheet).innerHTML = talking ? '' : `<p class="opener">${opener()}</p><div class="moves">${moves.slice(0, 4).map(([a, i, t, d]) => `<button type="button" data-a="${a}">${ico(i)}<span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>`;
+    $('.strip', sheet).innerHTML = talking ? moves.map(([a, i, t]) => `<button type="button" data-a="${a}">${ico(i)}${t}</button>`).join('') : '';
+    $('.fine', sheet).innerHTML = coachFine(); $('#coachchat textarea').placeholder = aiOn() ? 'Ask your AI coach' : 'Tell me anything';
+    while (log.children.length > chat.length) log.lastChild.remove();
+    chat.forEach((m, i) => {
+      let el = log.children[i]; const fresh = !el; if (fresh) { el = document.createElement('div'); log.append(el); }
+      el.className = `bubble${m.me ? ' me' : ''}${m.busy ? ' busy' : ''}${m.note ? ' aside' : ''}`; if (el.said === m.html) return; el.said = m.html; el.innerHTML = m.html;
+      if (was && fresh) M.enter(el); if (m.fresh && !m.busy) { m.fresh = false; reveal(el); }
+    });
+    const box = $('.ch-scroll', sheet), last = log.lastElementChild; if (last) { const mine = chat[chat.length - 1].me ? last : last.previousElementSibling || last, told = mine.previousElementSibling, top = (told && told.matches('.aside') ? told : mine).offsetTop - 14, end = box.scrollHeight - box.clientHeight; box.scrollTo({ top: Math.min(top, end), behavior: was && !calm() ? 'smooth' : 'auto' }); }
   }
-  function coachReply(text) {
+  function coachReply(text, m) {
     const k = today(), act = (a, l, v = '') => `<button type="button" class="btn soft" data-a="${a}" data-v="${v}">${l}</button>`, intent = L.coachIntent(text);
     if (intent === 'crisis') return `I\u2019m really glad you said it. You deserve a real person right now, not an app. Call or text <b>988</b> in the US, or your local emergency number. It\u2019s free, day and night.<a class="btn" href="tel:988">Call 988</a>`;
+    if (intent === 'routine') return `Three quick questions and I\u2019ll build a regular day around your sleep, your work or school, and what you want more of.<button type="button" class="btn" data-a="routine">${S.rt.at ? 'Change my routine' : 'Build my routine'}</button>`;
     if (intent === 'slip') return `Thanks for being honest. A slip doesn\u2019t erase the days before it, and the next choice still counts.${act('log-use', 'Log it')}${act('hard', 'Help me right now')}`;
     if (intent === 'craving') return `I\u2019m here. Cravings peak and then pass. Let\u2019s get through the next few minutes together.<button type="button" class="btn" data-a="hard">Start now</button>`;
     if (intent === 'progress') { const run = L.streak(S, k), p = L.progress(S, k, k), c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null; return `${c === null ? '' : `${c} ${c === 1 ? 'day' : 'days'} without ${esc(quitName())}. `}${p.total ? `${p.done} of ${p.total} done today. ` : ''}${run ? `${run} good ${run === 1 ? 'day' : 'days'} in a row.` : 'One good day starts the run.'}`; }
@@ -319,21 +502,25 @@
       setDone(k, hit.id, true); save(); const left = L.tasksFor(S, k).filter(x => !isDone(k, x.id)).length;
       return `Ticked off <b>${esc(hit.title)}</b>. ${left ? `${left} to go.` : 'That\u2019s the whole list.'}`;
     }
-    if (intent === 'talk') return S.me.ai ? '' : 'I can plan your day, check in and help with cravings. Turn on AI replies above if you want to chat.';
+    if (intent === 'talk') return `I can plan your day, check in and help with cravings.${aiOk() ? ' To talk things through, turn on AI below.' : ''}`;
     if (intent === 'hello') return 'Tell me what you\u2019re doing today and I\u2019ll build it into your routine.';
-    draft = L.planDay(S, text, k, nowMin(), !pro());
-    if (!draft.length) return 'Tell me one thing you\u2019re doing today, like \u201cgym at 5\u201d.';
-    const lines = draft.map(x => `<li><b>${x.time ? L.clock(L.mins(x.time)) : '\u2013'}</b> ${esc(x.title)}${x.locked ? ' <small>(Zen)</small>' : x.had ? ' <small>(already on)</small>' : x.full ? ' <small>(no room)</small>' : ''}</li>`).join('');
-    return `Here\u2019s how I\u2019d fit that in:<ul>${lines}</ul>${draft.some(x => x.time && !x.had && !x.locked) ? '<button type="button" class="btn" data-a="plan-add">Add to my day</button>' : ''}${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}`;
+    const l = L.planText(S, text, k, nowMin(), !pro());
+    if (!l.length) return 'Tell me one thing you\u2019re doing today, like \u201cgym at 5\u201d.';
+    m.draft = l; const one = draftDay(l);
+    return `Here\u2019s how I\u2019d fit that in${one ? ` ${dayWord(one)}` : ''}:${planList(l, chat.indexOf(m))}${pro() ? '' : '<button type="button" class="nag" data-a="nag">Zen fits these around your day</button>'}`;
   }
-  function coachSay(text) {
-    if (!text.trim()) return;
+  /* The buttons under the chat are answered from the phone. Typed words go to the AI when it is on, except in a crisis. */
+  function coachSay(text, chip) {
+    text = text.trim(); if (!text || chat.some(m => m.busy)) return;
     if (chatDay !== today()) { chat = []; chatDay = today(); }
-    if (!chat.length) said_(false, greeting());
-    said_(true, esc(text));
-    const kind = L.coachIntent(text), useAI = S.me.ai && aiOk() && (kind === 'talk' || kind === 'hello');
-    said_(false, useAI ? '\u2026' : coachReply(text)); render(); coachSheet(); if (useAI) askAI(text, chat[chat.length - 1]);
+    const kind = L.coachIntent(text); if (!chip && aiOn() && kind !== 'crisis' && kind !== 'routine') tellAI();
+    chat.push({ me: true, html: esc(text), t: text });
+    const m = { me: false, html: '', fresh: true }; chat.push(m);
+    const ticked = kind === 'done' && /^Ticked off/.test(m.html = coachReply(text, m)), local = chip || kind === 'crisis' || kind === 'routine' || ticked;
+    if (!local && aiOn()) { m.busy = true; m.html = '<span class="typing" aria-label="Thinking"><i></i><i></i><i></i></span>'; render(); coachSheet(); return askAI(text, m, kind); }
+    if (!ticked) m.html = coachReply(text, m); render(); coachSheet();
   }
+  function aiPick(yes) { S.me.aiNo = !yes; S.me.aiYes = yes; save(); render(); coachSheet(); }
   function nudge() {
     const card = (act, t, d, later) => `<div class="card nudge"><b>${t}</b><p class="mute">${d}</p><div class="acts2"><button class="link" data-a="${act}">${act === 'ask-age' ? 'Answer' : act === 'sign-in' ? 'Sign in' : 'Make an account'}</button>${later ? '<button class="link quiet" data-a="later">Not now</button>' : ''}</div></div>`;
     if (acct.status === 'signin') return card('sign-in', 'Sign in again', 'Your password changed on another phone. New changes aren\u2019t being saved until you sign in.');
@@ -572,8 +759,8 @@
   /* Only things that work today are listed. */
   const TIERS = [
     ['zen', 'Zen', '1.99', 'The planner, properly', ['12 tasks of your own a day', 'Talk instead of typing', 'Your whole day at once, fitted around work and sleep', '150 AI replies a month, 10 a day']],
-    ['waterfall', 'Waterfall', '8.99', 'For days that go wrong', ['Everything in Zen', '25 tasks of your own a day', 'A much bigger AI model, 400 replies a month', 'Rescue my day: moves what you missed into free time', 'A heads-up before your usual hard hour', 'Meals, recipes, groceries and workouts']],
-    ['summit', 'Summit', '19.99', 'The most AI', ['Everything in Waterfall', 'No limit on tasks', '1,000 replies a month, 50 a day', 'Longer, more detailed answers']]
+    ['waterfall', 'Waterfall', '8.99', 'For days that go wrong', ['Everything in Zen', '25 tasks of your own a day', '400 AI replies a month, 20 a day', 'Rescue my day: moves what you missed into free time', 'A heads-up before your usual hard hour', 'Meals, recipes, groceries and workouts']],
+    ['summit', 'Summit', '19.99', 'The most AI', ['Everything in Waterfall', 'No limit on tasks', '1,000 AI replies a month, 50 a day']]
   ];
   /* ---------- reminders ---------- */
   let minute = nowMin(), askDue = 0, askBusy = false;
@@ -600,15 +787,15 @@
       + `<div class="pad"><section class="sec first"><h2>What Reset has noticed</h2><div class="card">${ins.length ? `<ul class="rows">${ins.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="mute">Use Reset for a week or so and patterns will show up here, like which habits stick and when things get hard.</p>'}</div></section>
       <section class="sec"><div class="row-h"><button class="icon-btn" data-a="month" data-v="-1" aria-label="Previous month">${ico('left')}</button><h2>${fmt(first, { month: 'long', year: 'numeric' })}</h2><button class="icon-btn" data-a="month" data-v="1" aria-label="Next month">${ico('right')}</button></div><div class="card"><div class="cal">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(x => `<small>${x}</small>`).join('')}${'<span></span>'.repeat(offD)}${[...Array(count)].map((_, i) => { const k = `${month}-${String(i + 1).padStart(2, '0')}`, p = k > t ? 0 : L.progress(S, k, t).pct; return `<button class="${k === t ? 'today' : ''} ${p >= .8 ? 'l3' : p >= .5 ? 'l2' : p > 0 ? 'l1' : ''}" data-a="open-day" data-k="${k}" ${k > t ? 'disabled' : ''} aria-label="${longDay(k)}, ${Math.round(p * 100)}% done">${i + 1}</button>`; }).join('')}</div></div></section>
       ${ls.some(k => peek(k).mood) ? `<section class="sec"><h2>Mood, last 14 days</h2><div class="card"><div class="trend" role="img" aria-label="Mood for each of the last 14 days, from rough to great">${ls.map(k => `<i class="${peek(k).mood ? '' : 'none'}" style="height:${peek(k).mood ? peek(k).mood * 20 : 3}%"></i>`).join('')}</div><div class="row-h small mute" style="margin:6px 0 0"><span>${fmt(ls[0], { month: 'short', day: 'numeric' })}</span><span>Today</span></div></div></section>` : ''}
-      <section class="sec"><h2>Your data</h2><p class="mute" style="margin:0 0 12px">${acct.on ? acctLine() + ' You can also save a copy as a file.' : 'Everything is only on this phone. Make an account in Settings, or save a backup now and then.'}</p><div class="two"><button class="btn soft" data-a="export">Save a backup</button><button class="btn soft" data-a="import">Restore one</button></div><input type="file" id="file" accept=".json,application/json" hidden></section></div>`;
+      <section class="sec"><h2>Your data</h2><p class="mute" style="margin:0 0 12px">${acct.on ? acctLine() + ' You can also save a copy as a file.' : 'Everything is saved only on this phone. Make an account in Settings, or save a backup now and then.'}</p><div class="two"><button class="btn soft" data-a="export">Save a backup</button><button class="btn soft" data-a="import">Restore one</button></div><input type="file" id="file" accept=".json,application/json" hidden></section></div>`;
   }
 
   /* ---------- sheets ---------- */
   function open(title, html) {
-    clearInterval(timer); timer = null; delete sheet.dataset.nag;
+    const wasChat = sheet.dataset.chat !== undefined || sheet.dataset.sv !== undefined; delete sheet.dataset.chat; delete sheet.dataset.sv; clearInterval(timer); timer = null; delete sheet.dataset.nag;
     sheet.innerHTML = `<div class="sh"><div class="sh-top"><h2 id="sheet-title" tabindex="-1">${esc(title)}</h2><button class="icon-btn" data-a="close" aria-label="Close">${ico('x')}</button></div>${html}</div>`;
     const was = isOpen(), same = was && shown === title; shown = title;
-    if (!sheet.open) sheet.showModal(); if (!was) S2.show(); else if (!same) M.enter($('.sh', sheet)); else { const n = $('.cook', sheet) || $('.chat .bubble:last-child', sheet); if (n) M.enter(n); }
+    if (!sheet.open) sheet.showModal(); if (!was || wasChat) S2.show(); else if (!same) M.enter($('.sh', sheet)); else { const n = $('.cook', sheet) || $('.chat .bubble:last-child', sheet); if (n) M.enter(n); }
     if (!(history.state && history.state.sheet)) history.pushState({ sheet: 1 }, ''); sheet.scrollTop = 0; $('#sheet-title').focus({ preventScroll: true });
   }
   let shown = '';
@@ -622,7 +809,7 @@
   let editing = null; /* a settings page that redraws itself when a choice changes */
   const PAGES = {
     schedule: ['My schedule', () => scheduleFields() + '<p class="small mute" style="margin-top:14px">Saving moves your get up, leaving and bedtime tasks to match.</p>'], fit: ['Workouts', fitFields], training: ['My training', trainFields], food: ['Food', foodFields], quit: ['Quitting plan', quitFields],
-    data: ['What Reset stores', () => `<div class="card"><b>On this phone</b><p class="mute">Your plan, logs, mood, notes, what you eat, and your weight and height if you add them.</p></div><div class="card" style="margin-top:8px"><b>If you make an account</b><p class="mute">A locked copy that only your password or recovery code can open. The server also sees a scrambled form of your username, and your internet address to stop password guessing. It is deleted after two years unused.</p></div><div class="card" style="margin-top:8px"><b>If you turn on AI replies</b><p class="mute">Your coach messages, today\u2019s task names and your days clear go to Cloudflare\u2019s AI to write a reply. Replies are limited, so a scrambled form of your internet address, or of your subscription reference, is counted and wiped when the month ends. Off unless you turn it on.</p></div><div class="card" style="margin-top:8px"><b>If you turn on reminders</b><p class="mute">The server keeps your phone\u2019s notification address and the times of your next two weeks of tasks, not their names. Turning reminders off deletes both. If you stop opening Reset, they are deleted 30 days after the last one.</p></div><div class="card" style="margin-top:8px"><b>If you buy Reset Plus</b><p class="mute">Stripe takes the payment. Reset keeps only a reference to check it is still paid.</p></div><p class="small mute" style="margin-top:14px">No ads, no tracking, and nothing is sold. To remove it all: delete your account under Account, then erase the app in Settings.</p>`],
+    data: ['What Reset stores', () => `<div class="card"><b>On this phone</b><p class="mute">Your plan, routine answers, logs, mood, notes, what you eat, and your weight and height if you add them.</p></div><div class="card" style="margin-top:8px"><b>If you make an account</b><p class="mute">A locked copy that only your password or recovery code can open. The server also sees a scrambled form of your username, and your internet address to stop password guessing. It is deleted after two years unused.</p></div><div class="card" style="margin-top:8px"><b>AI in the coach and planner</b><p class="mute">What you write to the coach and planner, the messages just before it, your tasks for today and tomorrow, how much you did yesterday, and your usual get-up, bed and work times go to Cloudflare\u2019s AI to write an answer. What you\u2019re quitting and your days clear go too, but only when your chat is about it. Reset doesn\u2019t keep them. Replies are limited, so a scrambled form of your internet address, or of your subscription reference, is counted and wiped when the month ends.</p>${aiOk() ? sw('ai-set', '', aiOn(), 'Use AI', askFirst() ? 'Off unless you turn it on. The planner works without it.' : 'On unless you turn it off. The planner still works without it.') : `<p class="mute">AI is off because of your age.</p>`}</div><div class="card" style="margin-top:8px"><b>If a message sounds like a crisis</b><p class="mute">Your phone looks for words about suicide, self-harm, eating disorders, overdose or hurting someone. If it finds them, it shows 988 and your local emergency number straight away, and that message isn\u2019t sent to the AI. The AI is also told never to encourage self-harm. It can miss things, so if you\u2019re in danger, call right away.</p></div><div class="card" style="margin-top:8px"><b>If you turn on reminders</b><p class="mute">The server keeps your phone\u2019s notification address and the times of your next two weeks of tasks, not their names. Turning reminders off deletes both. If you stop opening Reset, they are deleted 30 days after the last one.</p></div><div class="card" style="margin-top:8px"><b>If you buy Reset Plus</b><p class="mute">Stripe takes the payment. Reset keeps only a reference to check it is still paid.</p></div><p class="small mute" style="margin-top:14px">No ads, no tracking, and nothing is sold. To remove it all: delete your account under Account, then erase the app in Settings.</p>`],
     look: ['Look', () => `<h3 class="q">Color</h3>${themePick()}`],
     parts: ['What\u2019s in my app', () => sw('mod', 'quit', S.on.quit, 'Quitting tracker', 'A clock, daily goals and money saved.') + sw('mod', 'workout', S.on.workout, 'Workouts', 'Picked for you on your training days.') + sw('mod', 'meals', S.on.meals, 'Meals and groceries', 'Ideas that fit how you eat.') + (FAMILY ? sw('mod', 'family', S.on.family, 'Family', 'Shared chores, shopping and notes.') : '')]
   };
@@ -636,9 +823,10 @@
   /* Settings that own a task keep it in step. */
   function syncPlan(add = []) {
     const want = L.build(S, today()), core = ['pwake', 'pgo', 'pbed', 'pworkout', 'pbreakfast', 'plunch', 'pdinner'];
-    for (const id of core) { const w = want.find(t => t.id === id), t = S.tasks.find(q => q.id === id); if (w && t) { t.time = w.time; t.days = w.days; if (id === 'pgo') t.title = w.title; delete t.until; } else if (w && add.includes(id)) S.tasks.push(w); else if (!w && t) S.tasks = S.tasks.filter(q => q !== t); }
+    for (const id of core) { const w = want.find(t => t.id === id), t = S.tasks.find(q => q.id === id); if (w && t) { t.time = w.time; t.days = w.days; if (id === 'pgo') t.title = w.title; delete t.until; } else if (w && add.includes(id)) { S.tasks = S.tasks.filter(q => q.id !== 'r' + id.slice(1)); S.tasks.push(w); } else if (!w && t) S.tasks = S.tasks.filter(q => q !== t); }
   }
   const OWNS = { workout: ['pworkout'], meals: ['pbreakfast', 'plunch', 'pdinner'], quit: [], family: [] };
+  const askAgain2 = () => { if (isOpen() && $('.sv', sheet)) return askAgain(); save(); redraw(); };
   const toggle = (l, v) => l.includes(v) ? l.filter(x => x !== v) : [...l, v];
   const find = id => S.struggles.find(x => x.id === id);
 
@@ -647,7 +835,7 @@
     step: e => {
       const l = STEPS(), v = +e.dataset.v; if (v < 0) { step--; form.skip = false; return render(true); }
       const bad = checkStep(l[step]); if (bad) { $('#err').textContent = bad; return; }
-      if (l[step] === 'plan') { S.tasks = [...plan().filter(t => !off[t.id]), ...S.tasks.filter(t => !off[t.id])]; if (S.on.quit && !S.quit.startDate) S.quit.startDate = today(); S.me.ready = true; tab = 'today'; sel = today(); save(); render(true); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); askSoon(2500); return toast('Your plan is ready.'); }
+      if (l[step] === 'plan') { const made = keepMade(); S.tasks = [...plan().map(rtAt).filter(t => !off[t.id]).map(fromNow), ...S.tasks.map(rtAt).filter(t => !off[t.id]), ...made]; S.rt.at = today(); sv.at = {}; if (S.on.quit && !S.quit.startDate) S.quit.startDate = today(); S.me.ready = true; tab = 'today'; sel = today(); save(); render(true); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); askSoon(2500); return toast('Your plan is ready.'); }
       const go = f => { step++; save(); render(true); if (f) f(); }; if (!ASYNC[l[step]]) return go();
       online(async () => { go.f = await ASYNC[l[step]](); }, () => go(go.f));
     },
@@ -655,17 +843,34 @@
     'copy-code': async e => { try { await navigator.clipboard.writeText(e.dataset.v); toast('Copied.'); } catch (_) { toast('Press and hold the code to copy it.'); } },
     pick: e => { const v = e.dataset.v; if (has(v)) { S.struggles = S.struggles.filter(x => x.kind !== v); if (v === 'fit') S.on.workout = false; if (v === 'eat') S.on.meals = false; } else S.struggles.push(newStruggle(v)); syncOn(); save(); render(); },
     unpick: e => { S.struggles = S.struggles.filter(x => x.id !== e.dataset.id); save(); render(); },
-    keep: e => { const id = e.dataset.id; if (off[id]) delete off[id]; else off[id] = 1; render(); },
-    role: e => { S.me.role = e.dataset.v; save(); redraw(); }, 'me-day': e => { S.me.days = toggle(S.me.days, +e.dataset.v).sort(); save(); redraw(); },
+    keep: e => { const id = e.dataset.id; if (off[id]) delete off[id]; else off[id] = 1; askAgain(); },
+    role: e => { const v0 = S.me.role; S.me.role = e.dataset.v; if (v0 !== 'school' && S.me.role === 'school' && S.me.end === '17:00') S.me.end = '15:00'; askAgain2(); }, 'me-day': e => { S.me.days = toggle(S.me.days, +e.dataset.v).sort(); askAgain2(); },
     'pick-quit': () => quitSheet(), 'set-quit': e => { const v = e.dataset.v; S.quit.what = v; save(); if (v === 'other') return page('quit'); close(); render(); toast(`Now showing ${quitName()}.`); },
-    planner: () => plannerSheet(), rescue: () => {
+    coach: () => coachSheet(), planner: () => plannerSheet(), rescue: () => {
       if (rank() < 2) return nagSheet();
       const k = today(), moved = L.rescueDay(S, k, nowMin());
-      if (chatDay !== k) { chat = []; chatDay = k; } if (!chat.length) said_(false, greeting()); said_(true, 'Rescue my day');
+      if (chatDay !== k) { chat = []; chatDay = k; } said_(true, 'Rescue my day');
       if (moved.length) { const d = day(k), old = d.at; d.at = { ...old, ...Object.fromEntries(moved.map(x => [x.id, x.time])) }; save(); render(); said_(false, `I moved what you missed into the time you have left:<ul>${moved.map(x => `<li><b>${L.clock(L.mins(x.time))}</b> ${esc(x.title)}</li>`).join('')}</ul>Start with the first one.`); }
       else said_(false, 'Nothing to move. You\u2019re not behind, or there\u2019s no free time left today.');
       coachSheet();
-    }, 'ai-on': () => { S.me.ai = true; save(); coachSheet(); }, 'ai-off': () => { S.me.ai = false; save(); coachSheet(); }, 'coach-crave': () => coachSay('I\u2019m craving'), 'coach-next': () => coachSay('What\u2019s next?'), 'coach-progress': () => coachSay('How am I doing?'), nag: () => nagSheet(), 'nag-x': e => { if (--e.dataset.left <= 0) close(); }, talk: e => talk(e), 'plan-drop': e => { draft.splice(+e.dataset.v, 1); showDraft(); }, 'plan-add': () => addDraft(),
+    }, 'ai-on': () => aiPick(true), 'ai-off': () => aiPick(false), 'ai-set': () => { const on = aiOn(); S.me.aiNo = on; S.me.aiYes = !on; save(); redraw(); render(); }, 'plan-over': () => { draft = []; showDraft(); $('#plantext').focus(); }, 'coach-crave': () => coachSay('I\u2019m craving', true), 'coach-next': () => coachSay('What\u2019s next?', true), 'coach-progress': () => coachSay('How am I doing?', true), nag: () => nagSheet(), 'nag-x': e => { if (--e.dataset.left <= 0) close(); }, talk: e => talk(e), 'plan-drop': e => { draft.splice(+e.dataset.v, 1); showDraft(); }, 'plan-add': e => { if (e.dataset.v && chat[e.dataset.v]) draft = chat[e.dataset.v].draft || []; addDraft(); }, 'plan-keep': e => { if (e.dataset.v && chat[e.dataset.v]) draft = chat[e.dataset.v].draft || []; keepSheet(); },
+    'kp-on': e => { kp.on = toggle(kp.on, +e.dataset.v); keepDraw(); }, 'kp-day': e => { kp.days = toggle(kp.days, +e.dataset.v).sort(); keepDraw(); }, 'kp-set': e => { kp.days = [...e.dataset.v].map(Number); keepDraw(); }, 'kp-save': () => addDraft(kp.on.map(i => kp.list[i])),
+    regular: e => {
+      if (!once) return; const old = JSON.stringify(S.tasks), days = [...e.dataset.v].map(Number), next = [];
+      for (const id of once.ids) { const x = S.tasks.find(q => q.id === id), { date, ...o } = x; next.push({ ...o, days, from: date }); if (!days.includes(L.wd(date))) next.push({ ...x, id: uid('t') }); }
+      const room = L.fitRoom(S, next, Date.now(), capNow()); if (room.no.length) return outOfRoom(room);
+      S.tasks = [...S.tasks.filter(q => !once.ids.includes(q.id)), ...next]; once = null; save(); render(); toast(`Part of your routine now. ${L.whenText({ days }, today())}.`, () => { S.tasks = JSON.parse(old); });
+    },
+    routine: () => surveySheet(true),
+    'rt-need': e => { const v = e.dataset.v; if (!S.rt.needs.includes(v) && S.rt.needs.length >= 4) return toast('Four is plenty to start with. Untick one first.'); S.rt.needs = toggle(S.rt.needs, v); askAgain(); },
+    'rt-must': e => { S.rt.musts = toggle(S.rt.musts, e.dataset.v); askAgain(); }, 'rt-unown': e => { S.rt.own.splice(+e.dataset.v, 1); askAgain(); }, 'rt-peak': e => { S.rt.peak = e.dataset.v; askAgain(); }, 'rt-load': e => { S.rt.load = e.dataset.v; askAgain(); },
+    'sv-go': e => {
+      const v = +e.dataset.v; if (v > 0) { const bad = SV[sv.i] === 'days' && checkStep('days'); if (bad) { $('#err').textContent = bad; return; } if (SV[sv.i] === 'days') syncPlan(); }
+      if (sv.i + v < SV.length) { sv.i += v; save(); return surveySheet(); }
+      const was = sv.was; S.tasks = [...setTasks(), ...keepMade()]; S.rt.at = today(); save(); tab = 'today'; sel = today(); close(); render(true);
+      toast('Your routine is set.', () => { const [t, rt, me] = JSON.parse(was); S.tasks = t; S.rt = rt; S.me = me; });
+    },
+
     'quit-what': e => { S.quit.what = e.dataset.v; save(); redraw(); }, 'quit-plan': e => { S.quit.plan = e.dataset.v; save(); redraw(); },
     'fit-place': e => { S.fit.place = e.dataset.v; slide = 0; save(); redraw(); }, 'fit-level': e => { S.fit.level = e.dataset.v; save(); redraw(); }, 'fit-day': e => { S.fit.days = toggle(S.fit.days, +e.dataset.v).sort(); if (!S.fit.days.includes(+e.dataset.v)) delete S.fit.week[+e.dataset.v]; save(); redraw(); },
     training: () => page('training'), 'use-split': e => { const old = JSON.stringify(S.fit); L.useSplit(S, e.dataset.v); trainSave(); page('training'); toast(`${D.SPLITS[e.dataset.v].name} is your week now.`, () => { S.fit = JSON.parse(old); trainSave(); if (isOpen() && editing === 'training') page('training'); }); },
@@ -709,7 +914,7 @@
     remind: () => remindSheet(),
     'remind-on': async e => { if (askBusy) return; askBusy = true; e.disabled = true; const before = remind.state(); try { const st = await remind.on(); if (st === 'on') { close(); toast('Reminders are on.'); } else if (st === 'blocked') { remindSheet(); const n = $('#err'); if (n && before === 'blocked') n.textContent = 'Still off. Check the steps above and try again.'; } else { const n = $('#err'); if (n) n.textContent = 'Your phone didn\u2019t turn them on. Try again.'; } } catch (_) { const n = $('#err'); if (n) n.textContent = 'Couldn\u2019t connect. Check your internet and try again.'; else toast('Couldn\u2019t connect. Try again.'); } finally { askBusy = false; e.disabled = false; } },
     'remind-off': async () => { await remind.off(); close(); toast('Reminders are off.'); }, 'remind-test': () => remind.test().catch(() => toast('That didn\u2019t work. Try again.')),
-    settings: () => { editing = null; open('Settings', `<button class="card row" style="margin:0 0 14px" data-a="account"><span class="badge">${ico('people')}</span><span class="tx"><b>${acct.on ? esc(acct.user) : 'Save your progress'}</b><small>${acct.on ? acctLine() : 'Make an account so nothing gets lost.'}</small></span>${ico('right')}</button><button class="card row" style="margin:0 0 14px" data-a="plus"><span class="badge badge-plus">${ico('leaf')}</span><span class="tx"><b>${paid() ? `${S.me.tier[0].toUpperCase() + S.me.tier.slice(1)} plan` : 'Plans'}</b><small>${paid() ? 'Thanks for your support' : !PAYWALL ? 'Everything is unlocked for testing' : 'Zen, Waterfall and Summit'}</small></span>${ico('right')}</button><form id="nameform" class="add"><input name="name" maxlength="30" value="${esc(S.me.name)}" placeholder="Your name" aria-label="Your name" autocomplete="off"><button class="btn">Save</button></form><div class="list" style="margin-top:16px">${[['remind', '', `Reminders <span class="mute" style="font-weight:400">${remind.state() === 'on' ? 'On' : 'Off'}</span>`], ['page', 'parts', 'What\u2019s in my app'], ['page', 'schedule', 'My schedule'], ...(S.on.workout ? [['page', 'training', 'Workouts and splits']] : []), ...(S.on.meals ? [['page', 'food', 'Food']] : []), ...(S.on.quit ? [['page', 'quit', 'Quitting plan']] : []), ['page', 'look', 'Look'], ['page', 'data', 'What Reset stores'], ['contact', '', 'Trusted person'], ['age', '', 'My age']].map(([a, v, t]) => `<div class="item"><button class="task" data-a="${a}" data-v="${v}"><span class="tx"><b>${t}</b></span>${ico('right')}</button></div>`).join('')}</div><button class="btn danger" style="margin-top:16px" data-a="wipe">${acct.on ? 'Sign out and clear this phone' : 'Erase everything'}</button><p class="small mute" style="text-align:center;margin-top:8px">Reset ${VERSION}</p>`); },
+    settings: () => { editing = null; open('Settings', `<button class="card row" style="margin:0 0 14px" data-a="account"><span class="badge">${ico('people')}</span><span class="tx"><b>${acct.on ? esc(acct.user) : 'Save your progress'}</b><small>${acct.on ? acctLine() : 'Make an account so nothing gets lost.'}</small></span>${ico('right')}</button><button class="card row" style="margin:0 0 14px" data-a="plus"><span class="badge badge-plus">${ico('leaf')}</span><span class="tx"><b>${paid() ? `${S.me.tier[0].toUpperCase() + S.me.tier.slice(1)} plan` : 'Plans'}</b><small>${paid() ? 'Thanks for your support' : !PAYWALL ? 'Everything is unlocked for testing' : 'Zen, Waterfall and Summit'}</small></span>${ico('right')}</button><form id="nameform" class="add"><input name="name" maxlength="30" value="${esc(S.me.name)}" placeholder="Your name" aria-label="Your name" autocomplete="off"><button class="btn">Save</button></form><div class="list" style="margin-top:16px">${[['remind', '', `Reminders <span class="mute" style="font-weight:400">${remind.state() === 'on' ? 'On' : 'Off'}</span>`], ['page', 'parts', 'What\u2019s in my app'], ['routine', '', 'My routine'], ['page', 'schedule', 'My schedule'], ...(S.on.workout ? [['page', 'training', 'Workouts and splits']] : []), ...(S.on.meals ? [['page', 'food', 'Food']] : []), ...(S.on.quit ? [['page', 'quit', 'Quitting plan']] : []), ['page', 'look', 'Look'], ['page', 'data', 'What Reset stores'], ['contact', '', 'Trusted person'], ['age', '', 'My age']].map(([a, v, t]) => `<div class="item"><button class="task" data-a="${a}" data-v="${v}"><span class="tx"><b>${t}</b></span>${ico('right')}</button></div>`).join('')}</div><button class="btn danger" style="margin-top:16px" data-a="wipe">${acct.on ? 'Sign out and clear this phone' : 'Erase everything'}</button><p class="small mute" style="text-align:center;margin-top:8px">Reset ${VERSION}</p>`); },
     wipe: () => gate(() => acct.on ? ask('Sign out and clear this phone?', `This signs you out and removes your plan, logs and settings from this device. Everything stays safe in your account \u2014 sign in on any phone to get it all back.${fam.st.code ? ' You\u2019ll also leave your family on this phone; their shared lists stay.' : ''}`, 'Keep it here', 'Clear this phone', 'clear-phone-yes') : open('Erase everything?', `<p>This deletes your plan, logs and settings from this device. It can\u2019t be undone. Save a backup first if you might want them.${fam.st.code ? ' You\u2019ll also leave your family. Their shared lists stay.' : ''}</p><div class="two" style="margin-top:18px"><button class="btn soft" data-a="close">Keep my data</button><button class="btn" data-a="wipe-yes">Erase</button></div>`), 'erase the app'),
     reload: () => location.reload(),
     'wipe-yes': () => { fam.leave().catch(() => {}); clear(); },
@@ -726,7 +931,7 @@
     tset: e => { $$('[data-a="tday"]').forEach(b => b.setAttribute('aria-pressed', e.dataset.v.includes(b.dataset.v))); $('#oncef').hidden = !!e.dataset.v; },
     skip: e => { const d = day(sel), id = e.dataset.id; d.skip = d.skip || {}; d.skip[id] = 1; rescore(sel); save(); close(); toast('Skipped for this day.', () => { delete d.skip[id]; rescore(sel); }); },
     'del-task': e => { const t = S.tasks.find(x => x.id === e.dataset.id), old = [...S.tasks]; S.tasks = S.tasks.filter(x => x !== t); save(); close(); toast('Task deleted.', () => { S.tasks = old; }); },
-    idea: e => { const p = L.parseTask(e.dataset.v, base()); const x = taskFrom({ ...p, date: sel < today() ? today() : sel }), room = L.fitRoom(S, [x], Date.now(), capNow()); if (!room.ok.length) return outOfRoom(room); S.tasks.push(x); save(); render(); },
+    idea: e => { const p = L.parseTask(e.dataset.v, base()); const x = taskFrom({ ...p, date: sel < today() ? today() : sel }), room = L.fitRoom(S, [x], Date.now(), capNow()); if (!room.ok.length) return outOfRoom(room); S.tasks.push(x); once = { k: x.date, ids: [x.id] }; save(); render(); },
     mood: e => { const d = day(sel), n = +e.dataset.v; if (d.mood === n) delete d.mood; else d.mood = n; save(); render(); },
 
     focus: () => { const n = L.nextTask(S, today(), nowMin()); open('Focus timer', `<p class="lead" style="margin:0">Pick one thing. Put your phone face down.</p>${n ? `<p class="yours"><small>Next on your list</small><b>${esc(n.title)}</b></p>` : ''}<div class="tiles" style="margin-top:18px">${[[10, 'Just start'], [25, 'Classic'], [45, 'Deep work'], [60, 'Long haul']].map(([m, t]) => `<button class="tile" data-a="focus-go" data-v="${m}"><b>${m} min</b><small>${t}</small></button>`).join('')}</div>`); },
@@ -801,12 +1006,16 @@
     export: () => shareFile(`reset-backup-${today()}.json`, JSON.stringify(S, null, 1), 'application/json'), import: () => gate(() => { close(); $('#file').click(); }, 'restore a backup')
   };
   document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && b.getAttribute('aria-checked') === 'false') try { navigator.vibrate && navigator.vibrate(8); } catch (_) {} if (b && !b.disabled && Object.hasOwn(A, b.dataset.a)) A[b.dataset.a](b); });
+  sheet.addEventListener('input', e => { if (e.target.closest('.composer')) grow(e.target); });
+  sheet.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.closest('.composer')) { e.preventDefault(); e.target.form.requestSubmit(); } });
   document.addEventListener('submit', e => {
     e.preventDefault(); const f = new FormData(e.target), id = e.target.id, val = n => String(f.get(n) || '').trim(), err = m => { $('#err').textContent = m; };
     const when = () => { const t = new Date(f.get('ts')).getTime(); if (!Number.isFinite(t)) { err('Pick a date and time.'); return null; } if (t > Date.now() + 60000) { err('That time is in the future.'); return null; } return Math.min(t, Date.now()); };
-    if (id === 'coachform' || id === 'coachchat') { const q = String(f.get('q') || ''); if (q.trim()) coachSay(q); return; }
-    if (id === 'planform') { if (rec) rec.stop(); buildDraft(f.get('q')); }
+    if (id === 'coachchat') { const q = String(f.get('q') || ''), b = $('textarea', e.target); if (!q.trim() || chat.some(m => m.busy)) return; if (rec) { rec.onresult = null; rec.stop(); } b.value = ''; grow(b); coachSay(q); return; }
+    if (id === 'planform') { if (rec) rec.stop(); buildDraft(f.get('q')); return; }
+    if (id === 'planfix') { fixDraft(String(f.get('q') || ''), e.target); return; }
     if (id === 'quick') addQuick(f.get('q'));
+    if (id === 'rtown') { const p = L.parseTask(val('own'), today()); if (!p) return; if (S.rt.own.length >= 12) return toast('Twelve is the most.'); S.rt.own.push({ title: p.title, time: p.time || '', days: p.days.length ? p.days : [...L.ALL] }); e.target.reset(); askAgain(); return; }
     if (id === 'ownform') { const t = val('own'); if (!t) return; const x = { id: uid('s'), kind: 'own', title: t, when: '', then: '', log: [] }; S.struggles.push(x); save(); if (S.me.ready) struggleSheet(x); else { render(); $('#ownform input').focus({ preventScroll: true }); } }
     if (id === 'strform') { const x = find(e.target.dataset.id); if (x.kind === 'own' && val('title')) x.title = val('title'); x.when = val('when').replace(/^when\s+/i, '').replace(/[.,]+$/, ''); x.then = val('then').replace(/[.,]+$/, ''); save(); close(); toast('Plan saved.'); }
     if (id === 'taskform') { const t = val('title'), days = $$('[data-a="tday"][aria-pressed="true"]').map(b => +b.dataset.v).sort(); if (!t) return err('Write what the task is.'); if (!f.get('time')) return err('Pick a time.'); if (!days.length && !f.get('date')) return err('Pick a date.'); const o = S.tasks.find(x => x.id === e.target.dataset.id) || { id: uid('t') }; const isNew = !S.tasks.includes(o), next = { ...o, days, from: o.from || today() }; if (days.length) delete next.date; else { next.date = f.get('date'); delete next.from; } const room = L.fitRoom(S, [next], Date.now(), capNow()); if (!room.ok.length && o.id[0] === 't') { err(fullLine(room)); if (!$('#roomplans')) $('#err').insertAdjacentHTML('afterend', '<button type="button" class="link" id="roomplans" data-a="nag">See plans</button>'); return; } Object.assign(o, { title: t, time: f.get('time'), area: f.get('area'), days }); if (days.length) { delete o.date; o.from = o.from || today(); } else { o.date = f.get('date'); delete o.from; } if (isNew) S.tasks.push(o); save(); close(); toast('Task saved.'); }
@@ -851,6 +1060,7 @@
   document.addEventListener('change', async e => {
     const t = e.target, q = t.dataset.q;
     
+    if (t.dataset.rt && t.value) { sv.at[t.dataset.rt] = t.value; delete off[t.dataset.rt]; t.blur(); askAgain(); return; }
     if (t.dataset.t && t.value) { if (t.dataset.t === 'fit') S.fit.time = t.value; else S.me[t.dataset.t] = t.value; save(); }
     if (q === 'stepFrom') { S.quit.stepFrom = Math.min(60, Math.max(1, Math.round(Number(t.value)) || 6)); t.value = S.quit.stepFrom; save(); } if (q === 'stepDays') { S.quit.stepDays = Number(t.value); save(); } if (q === 'startDate' && t.value) { S.quit.startDate = t.value; save(); } if (q === 'cost') { S.quit.cost = Math.min(10000, Math.max(0, Number(t.value) || 0)); save(); }
     if (t.dataset.weight) { S.weights[t.dataset.weight] = Math.max(0, Number(t.value) || 0); save(); }
@@ -862,6 +1072,7 @@
   const V = { today: vToday, support: vSupport, family: vFamily, workout: vWorkout, meals: vMeals, progress: vProgress };
   const pips = () => $$('.pips i').forEach((p, i) => p.classList.toggle('on', i === slide)), calm = M.calm;
   function goSlide(n) { slide = n; const w = $('#swipe'), c = w.children[n]; w.scrollTo({ left: c.offsetLeft - (w.clientWidth - c.offsetWidth) / 2, behavior: calm() ? 'auto' : 'smooth' }); pips(); }
+  $('#coachbtn').innerHTML = ico('chat');
   let was = null, wasAt = 0;
   /* The light: the photograph is brightest at the top of Today and falls away as you read down. */
   const dusk = $('#dusk'), land = $('#sky i'); let lit = 0;
@@ -877,7 +1088,7 @@
       was = where; wasAt = place;
     }
     catch (e) { view.innerHTML = '<div class="pad" style="padding-top:80px"><div class="card empty"><b>This screen hit a problem</b><p class="mute">Your data is still on this phone. Reload, and save a backup if it happens again.</p><button class="btn" style="margin-top:14px" data-a="reload">Reload</button><button class="btn soft" style="margin-top:10px" data-a="export">Save a backup</button></div></div>'; setTimeout(() => { throw e; }); }
-    $('#tabs').hidden = !on;
+    $('#tabs').hidden = $('#coachbtn').hidden = !on;
     if (on) { const l = TABS(); $('#tabs').style.setProperty('--n', l.length); $('#tabs').style.setProperty('--i', place); M.morph($('#tabs'), l.map(([t, n, i]) => `<button data-a="tab" data-t="${t}" ${t === tab ? 'aria-current="page"' : ''}>${duo(i)}<span>${n}</span></button>`).join('')); }
     document.documentElement.dataset.at = on ? tab : 'setup';
     const w = $('#swipe');

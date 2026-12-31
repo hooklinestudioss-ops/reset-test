@@ -66,22 +66,26 @@
     }
     const at = y => ({ transform: `translate3d(0,${y}px,0)` });
     const settle = (from, v = 0) => { shade(1); const c = curve(from, 0, v); play(c.map(at), { duration: c.length * 1000 / 60, easing: 'linear' }); };
+    /* The chat grows out of its button and shrinks back into it. */
+    const spot = () => { const b = document.getElementById('coachbtn'), r = b.getBoundingClientRect(), o = d.getBoundingClientRect(), x = r.width ? r.left + r.width / 2 - o.left : o.width - 52, y = r.width ? r.top + r.height / 2 - o.top : o.height - 120; return [`circle(26px at ${x}px ${y}px)`, `circle(${Math.ceil(Math.hypot(Math.max(x, o.width - x), Math.max(y, o.height - y)))}px at ${x}px ${y}px)`]; };
     function show() {
       const was = closing ? Y() : null; closing = false; d.classList.remove('leaving');
-      if (calm()) return stop(); if (wide()) return play([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: OUT });
+      if (calm()) return stop(); if (was === null && d.dataset.chat !== undefined) { const [a, b] = spot(); return play([{ clipPath: a }, { clipPath: b }], { duration: 520, easing: 'cubic-bezier(.5,.05,.15,1)' }); }
+      if (wide()) return play([{ opacity: 0, transform: 'translate3d(0,16px,0) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: OUT });
       settle(was === null ? d.offsetHeight : was);
     }
     function hide(v = 0) {
       if (!d.open || closing) return; if (calm()) { stop(); return d.close(); }
       const y = Y(), h = d.offsetHeight + 24; closing = true; d.classList.add('leaving'); shade(0);
       const done = () => { closing = false; d.style.transform = ''; d.classList.remove('leaving'); d.close(); };
+      if (y < 4 && d.dataset.chat !== undefined) { const [a, b] = spot(); return play([{ clipPath: b, opacity: 1 }, { clipPath: a, opacity: 1, offset: .86 }, { clipPath: a, opacity: 0 }], { duration: 340, easing: 'cubic-bezier(.5,0,.2,1)' }, done); }
       if (wide()) return play([{ opacity: 1 }, { opacity: 0, transform: 'translate3d(0,10px,0) scale(.99)' }], { duration: 160, easing: 'ease-out' }, done);
       play([at(y), at(h)], { duration: v > .3 ? Math.max(130, Math.min(260, (h - y) / v)) : 260, easing: v > .3 ? 'ease-out' : 'cubic-bezier(.4,.1,.7,.9)' }, done);
     }
     d.addEventListener('touchstart', e => { touch = e.touches.length === 1 && !closing && !wide() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, y0: Y(), grip: !!e.target.closest('.sh-top'), on: anim ? true : null, log: [] } : null; }, { passive: true });
     d.addEventListener('touchmove', e => {
       if (!touch || touch.on === false) return; const p = e.touches[0], dy = p.clientY - touch.y, dx = p.clientX - touch.x;
-      if (touch.on === null) { if (!dx && !dy) return; touch.on = dy > Math.abs(dx) && (touch.grip || d.scrollTop <= 0) && !/^(TEXTAREA|SELECT)$/.test(e.target.tagName); if (!touch.on) return; }
+      if (touch.on === null) { if (!dx && !dy) return; touch.on = dy > Math.abs(dx) && (touch.grip || (d.scrollTop <= 0 && !((touch.box = touch.box || e.target.closest('.ch-scroll')) && touch.box.scrollTop > 0))) && !/^(TEXTAREA|SELECT)$/.test(e.target.tagName); if (!touch.on) return; }
       if (e.cancelable) e.preventDefault();
       let y = touch.y0 + dy; if (y < 0) y *= .18; else if (locked()) y *= .22;
       stop(); d.style.transform = `translate3d(0,${y}px,0)`; shade(Math.max(0, 1 - Math.max(0, y) / d.offsetHeight));
