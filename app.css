@@ -181,7 +181,7 @@ dialog:is([data-chat],[data-sv]){position:fixed;inset:var(--vt,0px) 0 auto;margi
 .strip{display:flex;gap:22px;margin:0 calc(var(--g)*-1);padding:0 var(--g);overflow-x:auto;scrollbar-width:none;-webkit-mask:linear-gradient(90deg,transparent,#000 var(--g),#000 calc(100% - 40px),transparent);mask:linear-gradient(90deg,transparent,#000 var(--g),#000 calc(100% - 40px),transparent)}.strip::-webkit-scrollbar{display:none}.strip:empty{display:none}
 .strip button{display:flex;align-items:center;gap:8px;flex:none;min-height:46px;font-weight:500;white-space:nowrap}.strip svg{width:20px;height:20px;color:var(--a)}
 .composer{display:flex;align-items:flex-end;gap:4px;margin-top:6px;padding:6px;border-radius:20px;background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 1px transparent;transition:box-shadow .2s,background .2s}.composer:focus-within{box-shadow:inset 0 0 0 1.5px var(--a);background:rgba(255,255,255,.1)}
-.composer textarea{flex:1;min-width:0;height:48px;max-height:132px;padding:12px 4px 12px 14px;border:0;background:none;resize:none;line-height:24px;outline:0;scrollbar-width:none}
+.composer textarea{flex:1;min-width:0;margin:0;height:48px;max-height:132px;padding:12px 4px 12px 14px;border:0;background:none;resize:none;line-height:24px;outline:0;scrollbar-width:none}
 .composer button{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:14px;transition:background .2s,color .2s,transform .16s var(--out)}.composer .go{background:var(--a);color:var(--on-a)}.composer .go svg{width:21px;height:21px}.composer textarea:placeholder-shown~.go{background:rgba(255,255,255,.12);color:var(--mute)}
 .composer .mic[aria-pressed=true]{background:var(--a);color:var(--on-a);animation:hear 1.3s ease-in-out infinite}@keyframes hear{50%{transform:scale(.88)}}
 .fine{margin-top:9px;font-size:.82rem;line-height:1.35}.fine .link{min-height:0;font-size:inherit}
@@ -189,8 +189,8 @@ dialog:is([data-chat],[data-sv]){position:fixed;inset:var(--vt,0px) 0 auto;margi
 @media (max-height:620px){.opener{font-size:1.7rem}.ch .moves button{min-height:56px}}
 
 /* while the keyboard is up, the messages get the room and everything else steps back */
-dialog.kb :is(.strip,.fine,.sv-nav,.moves,.cues){display:none}dialog.kb .ch-foot{padding-bottom:8px}dialog.kb .ch .sh-top{padding-bottom:0}dialog.kb .ch-scroll{padding-top:8px;padding-bottom:12px}dialog.kb .sv-q{padding-top:14px}dialog.kb .sv-q>h2{font-size:1.5rem}
-dialog.kb:not([data-chat],[data-sv]){margin-bottom:var(--kb,0px);max-height:calc(var(--vh,100dvh) - 12px)}.typing-up :is(#tabs,#coachbtn){visibility:hidden}
+dialog.kb :is(.strip,.fine,.sv-nav,.moves,.cues){display:none}dialog.kb .ch-foot{padding-bottom:8px}dialog.kb .ch .sh-top{position:absolute;z-index:3;top:0;right:0;padding:calc(var(--sat) + 4px) 18px 0}dialog.kb .ch .sh-top h2{position:absolute;opacity:0;pointer-events:none}dialog.kb .ch .sh-top .icon-btn{border-radius:50%;background:rgba(20,16,15,.72)}dialog.kb .ch-scroll{padding-top:calc(var(--sat) + 10px);padding-bottom:10px}dialog.kb .ch-sky::before{opacity:.72!important}dialog.kb .composer{margin-top:0;padding:4px}dialog.kb .composer.tall textarea{height:48px}dialog.kb .composer .go,dialog.kb .composer .mic{height:46px}dialog.kb .sv-q{padding-top:14px}dialog.kb .sv-q>h2{font-size:1.5rem}
+dialog.kb:not([data-chat],[data-sv]){margin-bottom:var(--kb,0px);max-height:calc(var(--vh,100dvh) - 12px)}.typing-up :is(#tabs,#coachbtn){visibility:hidden}.typing-up .setup:has(#tkform) .foot,.typing-up .setup .composer~.fine{display:none}.typing-up .setup .composer.tall textarea{height:48px}
 
 /* the routine survey: the sun comes up as the answers go in */
 .sv .ch-sky i{transform:translate3d(0,calc(-38% - var(--p)*9%),0)}.sv .ch-sky b{transform:translate3d(0,calc(-11% - var(--p)*9%),0);opacity:calc(.08 + var(--p)*.62)}

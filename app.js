@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 19';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 20';
   /* The paywall. Off while testing: every feature works for everyone, and Plans stays in Settings as a preview.
      To bring it back once Stripe works: set this to true, and set OPEN_TEST to "off" in server/wrangler.jsonc, then deploy both. */
   const PAYWALL = false;
@@ -428,7 +428,11 @@
     const room = L.fitRoom(S, want, Date.now(), capNow()), add = room.ok; if (!add.length) return outOfRoom(room);
     const old = [...S.tasks]; S.tasks = [...S.tasks, ...add]; said = ''; const first = add.map(x => x.date || x.from || today()).sort()[0]; save(); close(); tab = 'today'; sel = first; render(true); toast(regular.length ? `${regular.length === 1 ? 'It\u2019s' : `${regular.length} things are`} part of your routine now.` : `${add.length} added to ${dayWord(first)}.`, () => { S.tasks = old; }); if (room.no.length) outOfRoom(room); else if (!pro()) nagSheet();
   }
-  const grow = b => { if (b.closest('.composer')) { b.style.height = 'auto'; b.style.height = `${Math.min(b.scrollHeight, 132)}px`; } };
+  /* The box grows with the message, but with the keyboard up it never takes more than a quarter of what is left. */
+  const grow = b => {
+    const c = b.closest('.composer'); if (!c) return; const v = window.visualViewport, max = room.up && v ? Math.min(120, Math.max(48, Math.floor((v.height * .27 - 24) / 24) * 24 + 24)) : 132, box = isOpen() && $('.ch-scroll', sheet);
+    b.style.height = 'auto'; b.style.height = `${Math.max(48, Math.min(b.scrollHeight, max))}px`; if (!b.value) b.style.height = ''; b.scrollTop = b.scrollHeight; if (room.up && box) box.scrollTop = box.scrollHeight;
+  };
   function talk(btn) {
     if (rec) return rec.stop();
     const box = $('[name=q]', btn.closest('form')), base = box.value.trim(), label = t => { btn.setAttribute('aria-pressed', t); const s = $('span', btn); if (s) s.textContent = t ? 'Listening. Tap to stop' : 'Talk'; else btn.setAttribute('aria-label', t ? 'Stop listening' : 'Talk'); };
@@ -535,9 +539,10 @@
     if (Math.abs(v.width - room.w) > 1) { room.w = v.width; room.full = innerHeight; } room.full = Math.max(room.full, v.height);
     const a = document.activeElement, up = !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(time|date|checkbox|radio)$/.test(a.type) && room.full - v.height > 110;
     sheet.style.setProperty('--vh', `${v.height}px`); sheet.style.setProperty('--vt', `${up ? Math.max(0, v.offsetTop) : 0}px`); sheet.style.setProperty('--kb', `${up ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0}px`);
-    if (up === room.up) return; room.up = up; sheet.classList.toggle('kb', up); document.documentElement.classList.toggle('typing-up', up);
+    const h = Math.round(v.height), moved = h !== room.h; room.h = h; if (up === room.up) { if (up && moved && a.closest('.composer')) grow(a); return; } room.up = up; sheet.classList.toggle('kb', up); document.documentElement.classList.toggle('typing-up', up);
     if (up) room.y = scrollY; else if (isOpen() && Math.abs(scrollY - room.y) > 1) scrollTo(0, room.y);
     const box = up && isOpen() && $('.ch-scroll', sheet); if (box) box.scrollTop = box.scrollHeight; else if (up && isOpen()) a.scrollIntoView({ block: 'center' });
+    for (const b of $$('.composer textarea')) grow(b);
   }
   const settle = () => { const on = room.until > Date.now(); room.until = Date.now() + 900; if (on) return; const f = () => { fitChat(); if (Date.now() < room.until) requestAnimationFrame(f); }; f(); };
   if (window.visualViewport) { for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, fitChat); for (const e of ['focusin', 'focusout']) document.addEventListener(e, settle); fitChat(); }
