@@ -35,16 +35,20 @@
   const EVERY = Object.fromEntries([...Object.values(NEEDS).flatMap(x => x.items), ...Object.values(MUSTS).flatMap(x => x[1])].map(x => [x[0], x]));
   /* keep: repeating tasks already on the list. They stay put, and nothing is placed on top of them or repeated.
      moved: times changed by hand. Those hold, and the rest fits around them. */
+  /* Two titles for the same thing: equal words, most of the same words, or the same known step. */
+  const plain = t => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !/^(a|an|the|your|my|for|to|and|of|in|at|with|do|play|go|again|some|get)$/.test(w)), KNOWN = Object.values(EVERY).map(x => x[6]);
+  function same(a, b) { const x = plain(a), y = plain(b), n = x.filter(w => y.includes(w)).length; return n > 0 && n / new Set([...x, ...y]).size >= .6 || KNOWN.some(r => r.test(a) && r.test(b)); }
+  const MEALS = [/\bbreakfast\b/i, /\blunch\b/i, /\b(dinner|supper)\b/i], meal = t => /\b(cook|make|start|prep\w*|clean|wash|after)\b/i.test(t) ? -1 : MEALS.findIndex(r => r.test(t));
   function make(s, from, keep, moved = {}) {
     const R = m => L.rel(s, m), T = t => R(L.mins(t)), off = L.dayStart(s), rt = s.rt, w = T(s.me.wake); let bed = T(s.me.bed); if (bed <= w) bed = 1439;
     const role = s.me.role !== 'none' && s.me.days.length, st = T(s.me.start), en = T(s.me.end), busy = role && en > st ? s.me.days : [], B = busy.length > 0;
     keep = keep.filter(t => t.days.length && (!t.until || t.until >= from));
     const spots = keep.filter(t => t.id !== 'pbed').map(t => ({ a: T(t.time), b: T(t.time) + (LEN[t.id] ?? 15), days: t.days })), out = [], used = new Set();
     if (B) spots.push({ a: st - 30, b: en, days: busy, work: true });
-    for (const [id, t] of Object.entries(moved)) { const x = EVERY[id.slice(1)], own = s.rt.own[+id.slice(4)]; if (id[0] === 'r') spots.push({ a: T(t), b: T(t) + (x ? x[2] : LEN[id] || 20), days: x ? x[4] : /^rown/.test(id) && own ? own.days : ALL }); }
+    for (const [id, t] of Object.entries(moved)) { const x = EVERY[id.slice(1)], own = /^rown/.test(id) ? rt.own[+id.slice(4)] : /^rx\d/.test(id) ? rt.steps[+id.slice(2)] : null; if (id[0] === 'r') spots.push({ a: T(t), b: T(t) + (x ? x[2] : own && own.len || LEN[id] || 20), days: x ? x[4] : own ? own.days : ALL }); }
     const free = (a, b, days, atWork) => !spots.some(x => !(atWork && x.work) && a < x.b && b > x.a && x.days.some(d => days.includes(d)));
     const near = (want, lo, hi, len, days, atWork) => { want = Math.round(want / 5) * 5; for (let d = 0; d <= 960; d += 5) for (const a of d ? [want + d, want - d] : [want]) if (a >= lo && a + len <= hi && free(a, a + len, days, atWork)) return a; return null; };
-    const have = keep.find(t => t.id === 'pdinner'), dinner = have ? T(have.time) : Math.max(w + 300, Math.min(bed - 120, Math.max(w + 660, B ? en + 60 : 0)));
+    const have = keep.find(t => t.id === 'pdinner') || rt.own.find(x => x.time && meal(x.title) === 2 && T(x.time) > w + 240), told = rt.own.some(x => x.ai), dinner = have ? T(have.time) : Math.max(w + 300, Math.min(bed - 120, Math.max(w + 660, B ? en + 60 : 0)));
     const leave = B ? st - 30 : w + 180, home = B ? en : w + 420;
     /* part of the day: [best time, earliest, latest, fine to do at work] */
     const parts = {
@@ -65,15 +69,52 @@
       if (a === null) return false;
       used.add(id); spots.push({ a, b: a + len, days }); out.push({ id: 'r' + id, title, time: L.hhmm((a + off) % 1440), days: [...days], area, from, why, len }); return true;
     }
-    rt.own.forEach((x, i) => { if (x.time) put(['own' + i, x.title, 30, 'after', x.days, L.guessArea(x.title)], 'You added this', true, T(x.time)); });
-    if (!keep.some(t => /breakfast/i.test(t.title))) put(['breakfast', 'Eat breakfast', 20, 'up', ALL, 'food'], '', true, near(w + 30, w + 10, Math.max(leave, w + 30), 20, ALL) ?? w + 15);
-    if (!keep.some(t => /dinner/i.test(t.title) && !/cook/i.test(t.title))) put(['dinner', 'Eat dinner', 30, 'eve', ALL, 'food'], '', true, near(dinner, home, bed - 60, 30, ALL) ?? dinner);
+    /* Times they typed or said out loud hold. A time the AI worked out moves aside when something is already there. */
+    const fixed = x => { const a = T(x.time), n = x.len || 30; return !x.ai || x.sure ? a : near(a, Math.max(w, a - 90), Math.min(bed, a + 150), n, x.days, true) ?? a; };
+    const mine = rt.own.map((x, i) => [x, i]).filter(([x]) => x.time && !(meal(x.title) >= 0 && keep.some(t => meal(t.title) === meal(x.title)))).sort(([a], [b]) => (b.ai ? !!b.sure : 1) - (a.ai ? !!a.sure : 1) || T(a.time) - T(b.time));
+    for (const [x, i] of mine) put(['own' + i, x.title, x.len || 30, 'after', x.days, L.guessArea(x.title)], x.ai ? 'From your day' : 'You added this', true, fixed(x));
+    /* Someone who told us their day only gets the meals they mentioned. */
+    if (!told && ![...keep, ...out].some(t => /breakfast/i.test(t.title))) put(['breakfast', 'Eat breakfast', 20, 'up', ALL, 'food'], '', true, near(w + 30, w + 10, Math.max(leave, w + 30), 20, ALL) ?? w + 15);
+    if (!told && ![...keep, ...out].some(t => /dinner/i.test(t.title) && !/cook/i.test(t.title))) put(['dinner', 'Eat dinner', 30, 'eve', ALL, 'food'], '', true, near(dinner, home, bed - 60, 30, ALL) ?? dinner);
     for (const k of rt.musts) if (MUSTS[k]) for (const x of MUSTS[k][1]) put(k === 'homework' && B && s.me.role !== 'work' ? [...x.slice(0, 4), s.me.days, ...x.slice(5)] : x, 'Has to happen', true);
     rt.own.forEach((x, i) => { if (!x.time) put(['own' + i, x.title, 20, 'after', x.days, L.guessArea(x.title)], 'You added this', true); });
     let [daily, weekly] = LOADS[rt.load];
+    if (rt.steps.length > 2) {
+      /* Their own steps, most helpful first, each as close as it fits to the time it was written for. */
+      rt.steps.forEach((x, i) => {
+        const week = x.days.length < 3, id = 'x' + i; if (!(week ? weekly : daily) || [...keep, ...out].some(t => t.days.some(d => x.days.includes(d)) && same(t.title, x.title))) return;
+        const a = moved['r' + id] ? T(moved['r' + id]) : near(T(x.time), w + 5, bed, x.len, x.days, x.len <= 10); if (a === null || (!moved['r' + id] && Math.abs(a - T(x.time)) > 150)) return;
+        if (put([id, x.title, x.len, 'eve', x.days, L.guessArea(x.title)], x.why, true, a)) week ? weekly-- : daily--;
+      });
+      return out.sort((a, b) => T(a.time) - T(b.time));
+    }
     for (let i = 0; i < 4; i++) for (const k of rt.needs) { const x = NEEDS[k] && NEEDS[k].items[i]; if (!x) continue; const week = x[4].length < 7; if (week ? weekly : daily) if (put(x, NEEDS[k].name)) week ? weekly-- : daily--; }
     return out.sort((a, b) => T(a.time) - T(b.time));
   }
-  const api = { NEEDS, MUSTS, LOADS, LEN, make };
+  /* Without AI: what can be read from someone's own words about their day, on the phone. */
+  const WRONG = { sleep: /\b(can'?t sleep|tired|exhausted|stay up|up late|til(?:l)? (?:like )?[1-4] ?am|insomnia|sleep(?:ing)? (?:bad|late|in))\b/i, focus: /\b(phone|scroll\w*|tiktok|procrastinat\w*|distract\w*|forget|behind|late for|never (?:get|finish))\b/i, calm: /\b(stress\w*|anxi\w*|overwhelm\w*|worr\w*|rush\w*)\b/i, home: /\b(mess\w*|dirty|laundry|dishes pile)\b/i, move: /\b(sit all day|out of shape|my back|exercise|gym|work ?out)\b/i, people: /\b(lonely|alone|miss my|friends)\b/i, energy: /\b(no energy|drained|wrecked|crash|nap)\b/i, fun: /\b(used to|hobby|for myself|wish i)\b/i };
+  function hear(s, text, today) {
+    const t = String(text).replace(/\u2019/g, '\''), facts = {}, TIME = '(\\d{1,2})(?::([0-5]\\d))? ?(a\\.?m|p\\.?m)?', at = (r, pm) => { const m = new RegExp(r + '\\s*(?:at |around |about |by |like |til |until )*' + TIME, 'i').exec(t); if (!m || +m[1] > 23) return ''; let h = +m[1]; if (m[3]) h = h % 12 + (/p/i.test(m[3]) ? 12 : 0); else if (pm && h >= 7 && h < 12) h += 12; else if (h === 12 && pm) h = 0; return `${String(h % 24).padStart(2, '0')}:${m[2] || '00'}`; };
+    const wake = at("\\b(?:wake up|get up|getting up|i'?m up|up)"), bed = at('\\b(?:go to bed|to bed|in bed|bed(?:time)?|asleep|go to sleep|sleep)', true); if (wake) facts.wake = wake; if (bed) facts.bed = bed;
+    const job = /\b(work|school|class(?:es)?|shift|job)\b[^.\n]{0,24}?\b(\d{1,2})(?::([0-5]\d))? ?(a\.?m|p\.?m)?\s*(?:to|-|til|till|until)\s*(\d{1,2})(?::([0-5]\d))? ?(a\.?m|p\.?m)?/i.exec(t);
+    if (job) { const h = (n, ap, late) => { n = +n % 24; return ap ? n % 12 + (/p/i.test(ap) ? 12 : 0) : late && n < 12 && n <= +job[2] ? n + 12 : !late && n < 6 ? n + 12 : n; }, z = (a, b) => `${String(a).padStart(2, '0')}:${b || '00'}`; facts.role = { is: /school|class/i.test(job[1]) ? 'school' : 'work', start: z(h(job[2], job[4]), job[3]), end: z(h(job[5], job[7], true), job[6]) }; }
+    const needs = Object.keys(WRONG).filter(k => WRONG[k].test(t)).slice(0, 4); if (needs.length) facts.needs = needs;
+    const day = [], seen = new Set(); let last = '';
+    for (const part of t.split(/[\n.;,]|\b(?:and then|then|and(?! (?:mon|tue|wed|thu|fri|sat|sun)))\b/i)) {
+      const p = /\d/.test(part) && L.parseTask(part.trim().replace(/^(?:so|ok|okay|but|also|i|we)\s+/i, '').replace(/^(?:have to|need to|usually|always|gotta|have)\s+/i, ''), today), till = p && p.time && /^(?:i |then )*(?:go(?:es)? (?:to )?|have |do )?([a-z][a-z ]{2,28}?) (?:til|till|until)$/i.exec(p.title.trim()), before = last; if (p && p.time) last = p.time;
+      /* "band til 4:30" starts when the thing before it ended */
+      if (till && before && !/^(work|school|class|sleep|game|scroll|on my phone|nap|bed)/i.test(till[1])) { const n = L.mins(p.time) - L.mins(before); if (n >= 10 && n <= 240) { day.push({ title: till[1][0].toUpperCase() + till[1].slice(1), time: before, days: p.days.length ? p.days : [...ALL], minutes: n, sure: true }); continue; } }
+      if (!p || !p.time || /^(wake|get up|up\b|work|school|class|a?sleep|(?:go )?to? ?bed|bed|in bed|scroll|game|on my phone)|\b(?:til|till|until|by|to|from)$|\b(?:get|wake|woke|getting|waking) up\b/i.test(p.title) || p.title.length > 40 || seen.has(p.title)) continue;
+      if (/\b(dinner|supper|tonight)\b/i.test(p.title) && L.mins(p.time) < 660) p.time = L.hhmm(L.mins(p.time) + 720);
+      seen.add(p.title); day.push({ title: p.title, time: p.time, days: p.days.length ? p.days : [...ALL], minutes: 20, sure: true });
+    }
+    return { facts, day };
+  }
+  /* The AI sometimes leaves out a day or two for no reason. A longer list only stands if it is weekdays, their work days, or the evenings before those. */
+  function wholeDays(list, me) {
+    const key = l => [...l].sort().join(''), own = me.role === 'none' ? [] : me.days, fits = [[1, 2, 3, 4, 5], [0, 1, 2, 3, 4], own, own.map(d => (d + 6) % 7)].map(key);
+    return list.length < 3 || fits.includes(key(list)) ? list : [...ALL];
+  }
+  const api = { hear, wholeDays, NEEDS, MUSTS, LOADS, LEN, make };
   root.Routine = api; if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

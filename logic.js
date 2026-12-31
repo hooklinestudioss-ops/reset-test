@@ -22,7 +22,7 @@
     fit: { place: 'home', level: 'steady', days: [1, 3, 5], time: '17:00', split: 'full', week: {}, own: [] },
     food: { avoid: [], people: 1, protein: false, style: 'any', goal: 'none', cals: '', lb: 0, inch: 0, sex: '' },
     /* The survey answers behind the routine. at is the day it was last made. */
-    rt: { at: '', needs: [], musts: [], own: [], peak: 'morning', load: 'steady' },
+    rt: { at: '', needs: [], musts: [], own: [], steps: [], made: '', peak: 'morning', load: 'steady' },
     tasks: [], struggles: [], days: {}, workouts: [], weights: {}, groceries: {}
   });
 
@@ -42,7 +42,9 @@
     pick('quit', 'what', Object.keys(D.QUITS)); pick('quit', 'plan', ['quit', 'step']); pick('fit', 'place', ['home', 'gym']); pick('fit', 'level', ['easy', 'steady', 'hard']);
     pick('rt', 'peak', ['morning', 'afternoon', 'evening']); pick('rt', 'load', ['light', 'steady', 'full']); if (!isKey(s.rt.at)) s.rt.at = '';
     for (const k of ['needs', 'musts']) s.rt[k] = Array.isArray(s.rt[k]) ? [...new Set(s.rt[k].filter(x => typeof x === 'string' && /^[a-z]{2,12}$/.test(x)))].slice(0, 12) : [];
-    s.rt.own = (Array.isArray(s.rt.own) ? s.rt.own : []).filter(x => isObj(x) && typeof x.title === 'string' && x.title.trim()).slice(0, 12).map(x => ({ title: str(x.title, 80), time: isTime(x.time) ? x.time : '', days: dayList(x.days).length ? dayList(x.days) : [...ALL] }));
+    s.rt.own = (Array.isArray(s.rt.own) ? s.rt.own : []).filter(x => isObj(x) && typeof x.title === 'string' && x.title.trim()).slice(0, 24).map(x => ({ title: str(x.title, 80), time: isTime(x.time) ? x.time : '', days: dayList(x.days).length ? dayList(x.days) : [...ALL], ...(x.ai === true ? { ai: true, len: clamp(x.len, 5, 240, 20), sure: x.sure === true } : {}) }));
+    /* Steps the AI wrote for this person, from the day they described. */
+    s.rt.steps = (Array.isArray(s.rt.steps) ? s.rt.steps : []).filter(x => isObj(x) && typeof x.title === 'string' && x.title.trim() && isTime(x.time)).slice(0, 16).map(x => ({ title: str(x.title, 80), time: x.time, days: dayList(x.days).length ? dayList(x.days) : [...ALL], len: clamp(x.len, 5, 90, 10), why: str(x.why, 90) })); s.rt.made = str(s.rt.made, 20);
     if (!Object.hasOwn(D.SPLITS, s.fit.split)) s.fit.split = 'full';
     s.fit.own = (Array.isArray(s.fit.own) ? s.fit.own : []).filter(w => isObj(w) && isId(w.id) && typeof w.title === 'string' && Array.isArray(w.items)).slice(0, 30).map(w => ({ id: w.id, title: str(w.title, 40) || 'My workout', items: w.items.filter(x => isObj(x) && (Object.hasOwn(D.LIB, x.id) || (isId(x.id) && typeof x.name === 'string' && x.name.trim()))).slice(0, 20).map(x => ({ id: x.id, sets: clamp(x.sets, 1, 10, 3), reps: clamp(x.reps, 1, 300, 10), ...(Object.hasOwn(D.LIB, x.id) ? {} : { name: str(x.name, 40), hold: !!x.hold }) })) }));
     s.fit.week = Object.fromEntries(Object.entries(isObj(s.fit.week) ? s.fit.week : {}).filter(([d, id]) => /^[0-6]$/.test(d) && typeof id === 'string' && workoutById(s, id)));
