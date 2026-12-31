@@ -82,7 +82,7 @@
       if (wide()) return play([{ opacity: 1 }, { opacity: 0, transform: 'translate3d(0,10px,0) scale(.99)' }], { duration: 160, easing: 'ease-out' }, done);
       play([at(y), at(h)], { duration: v > .3 ? Math.max(130, Math.min(260, (h - y) / v)) : 260, easing: v > .3 ? 'ease-out' : 'cubic-bezier(.4,.1,.7,.9)' }, done);
     }
-    d.addEventListener('touchstart', e => { touch = e.touches.length === 1 && !closing && !wide() ? { x: e.touches[0].clientX, y: e.touches[0].clientY, y0: Y(), grip: !!e.target.closest('.sh-top'), on: anim ? true : null, log: [] } : null; }, { passive: true });
+    d.addEventListener('touchstart', e => { touch = e.touches.length === 1 && !closing && !wide() && !d.classList.contains('kb') && (!d.matches('[data-chat],[data-sv]') || e.target.closest('.sh-top')) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, y0: Y(), grip: !!e.target.closest('.sh-top'), on: anim ? true : null, log: [] } : null; }, { passive: true });
     d.addEventListener('touchmove', e => {
       if (!touch || touch.on === false) return; const p = e.touches[0], dy = p.clientY - touch.y, dx = p.clientX - touch.x;
       if (touch.on === null) { if (!dx && !dy) return; touch.on = dy > Math.abs(dx) && (touch.grip || (d.scrollTop <= 0 && !((touch.box = touch.box || e.target.closest('.ch-scroll')) && touch.box.scrollTop > 0))) && !/^(TEXTAREA|SELECT)$/.test(e.target.tagName); if (!touch.on) return; }

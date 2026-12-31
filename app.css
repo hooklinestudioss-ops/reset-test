@@ -105,6 +105,7 @@ label.f{display:block;margin-top:18px;font-weight:600;min-width:0}label.f input,
 .bars{display:grid;grid-template-columns:auto auto auto 1fr;column-gap:26px;margin-top:clamp(10px,3vh,26px)}.tb{color:rgba(255,255,255,.92)}.tb b{display:block;font-size:2.1rem;line-height:1.1;font-variant-numeric:tabular-nums;color:#fff;min-width:1.25em}
 .tb.d{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;margin:0 0 18px -4px;font-size:1.5rem;font-weight:600}.tb.d b{min-width:0;font-size:9.5rem;font-weight:500;line-height:.86;letter-spacing:-.045em}
 .hero:has(.subpick) h1{font-size:1.5rem;line-height:1.5}.subpick{display:inline-flex;align-items:center;gap:5px;min-height:44px;color:var(--a);font-weight:600;vertical-align:middle}.subpick svg.i{width:18px;height:18px}
+.stairs{display:flex;align-items:flex-end;gap:3px;height:84px;margin:18px 0 8px}.stairs i{flex:1;min-width:0;border-radius:3px 3px 0 0;background:rgba(255,255,255,.2)}.stairs .past{background:rgba(255,180,92,.5)}.stairs .now{background:var(--a)}.stairs .over{background:rgba(255,255,255,.42)}.stairs-t{display:flex;justify-content:space-between;gap:12px;font-size:.88rem;color:var(--mute);margin-bottom:10px}
 .meter{height:4px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;margin:16px 0 8px}.meter i{display:block;height:100%;border-radius:2px;background:var(--a);transition:width .6s var(--out)}
 
 /* meals: the photograph of the food runs edge to edge and fades into the ground */
@@ -190,7 +191,10 @@ dialog:is([data-chat],[data-sv]){position:fixed;inset:var(--vt,0px) 0 auto;margi
 
 /* while the keyboard is up, the messages get the room and everything else steps back */
 dialog.kb :is(.strip,.fine,.sv-nav,.moves,.cues){display:none}dialog.kb .ch-foot{padding-bottom:8px}dialog.kb .ch .sh-top{position:absolute;z-index:3;top:0;right:0;padding:calc(var(--sat) + 4px) 18px 0}dialog.kb .ch .sh-top h2{position:absolute;opacity:0;pointer-events:none}dialog.kb .ch .sh-top .icon-btn{border-radius:50%;background:rgba(20,16,15,.72)}dialog.kb .ch-scroll{padding-top:calc(var(--sat) + 10px);padding-bottom:10px}dialog.kb .ch-sky::before{opacity:.72!important}dialog.kb .composer{margin-top:0;padding:4px}dialog.kb .composer.tall textarea{height:48px}dialog.kb .composer .go,dialog.kb .composer .mic{height:46px}dialog.kb .sv-q{padding-top:14px}dialog.kb .sv-q>h2{font-size:1.5rem}
-dialog.kb:not([data-chat],[data-sv]){margin-bottom:var(--kb,0px);max-height:calc(var(--vh,100dvh) - 12px)}.typing-up :is(#tabs,#coachbtn){visibility:hidden}.typing-up .setup:has(#tkform) .foot,.typing-up .setup .composer~.fine{display:none}.typing-up .setup .composer.tall textarea{height:48px}
+dialog.kb:not([data-chat],[data-sv]){margin-bottom:var(--kb,0px);max-height:calc(var(--vh,100dvh) - 12px)}.typing-up :is(#tabs,#coachbtn){visibility:hidden}
+/* nothing of the page behind a full-screen chat can show, even for the moment an iPhone is still moving things */
+@media (max-width:699px){dialog:is([data-chat],[data-sv]).kb{box-shadow:0 0 0 200vmax var(--ground)}dialog:is([data-chat],[data-sv]).kb::backdrop{background:var(--ground)}.typing-up:has(dialog:is([data-chat],[data-sv])[open]) :is(#view,main){visibility:hidden}}
+.typing-up .setup:has(#tkform) .foot,.typing-up .setup .composer~.fine{display:none}.typing-up .setup .composer.tall textarea{height:48px}
 
 /* the routine survey: the sun comes up as the answers go in */
 .sv .ch-sky i{transform:translate3d(0,calc(-38% - var(--p)*9%),0)}.sv .ch-sky b{transform:translate3d(0,calc(-11% - var(--p)*9%),0);opacity:calc(.08 + var(--p)*.62)}

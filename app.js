@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 20';
+  const L = window.Logic, D = window.PlanData, KEY = 'reset.public.v2', VERSION = 'test 21';
   /* The paywall. Off while testing: every feature works for everyone, and Plans stays in Settings as a preview.
      To bring it back once Stripe works: set this to true, and set OPEN_TEST to "off" in server/wrangler.jsonc, then deploy both. */
   const PAYWALL = false;
@@ -46,6 +46,8 @@
   const fmt = (k, o) => L.parse(k).toLocaleDateString('en-US', o), longDay = k => fmt(k, { weekday: 'long', month: 'long', day: 'numeric' });
   const money = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: n < 100 ? 2 : 0 });
   const QNOUN = { vape: 'nicotine', alcohol: 'alcohol', weed: 'cannabis', gambling: 'gambling', porn: 'porn', sugar: 'sugar', games: 'gaming' };
+  /* Days since the last time. Left out while cutting down, where using within the limit is the plan and not a reset. */
+  const clearDays = () => S.on.quit && !L.tapering(S, today()) && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
   const quitName = () => S.quit.what === 'other' ? S.quit.other || 'it' : QNOUN[S.quit.what];
   const subPick = () => `<button class="subpick" data-a="pick-quit" aria-haspopup="dialog" aria-label="Free from ${esc(quitName())}. Change">${esc(quitName())}${ico('down')}</button>`;
   /* A full sheet with big rows, in place of the phone's small wheel. */
@@ -115,11 +117,12 @@
     ${S.me.role === 'none' ? '' : `<h3 class="q">On these days</h3>${chips('me-day', DAYS, x => S.me.days.includes(x), 'Days')}<div class="two"><label class="f">It starts at<input type="time" data-t="start" value="${S.me.start}"></label><label class="f">It ends at<input type="time" data-t="end" value="${S.me.end}"></label></div>`}
     <div class="two"><label class="f">I get up at<input type="time" data-t="wake" value="${S.me.wake}"></label><label class="f">I go to bed at<input type="time" data-t="bed" value="${S.me.bed}"></label></div>`;
   const quitList = () => Object.entries(D.QUITS).filter(([k]) => !under(13) || ['sugar', 'games', 'other'].includes(k));
+  const pace = () => { const s = { ...S, on: { ...S.on, quit: true }, quit: { ...S.quit, startDate: S.quit.startDate || today() } }, a = s.quit.startDate, at = i => L.useGoal(s, L.addDays(a, i)), n = s.quit.stepDays, m = Math.floor(n / 2); return `Starts at ${at(0)} a day, down to ${at(m)} by ${fmt(L.addDays(a, m), { month: 'short', day: 'numeric' })}, then zero on your quit day.${['alcohol', 'other'].includes(S.quit.what) ? '' : ' On days the number stays the same, your first one moves later.'}`; };
   const quitFields = () => { const q = S.quit; return `<h3 class="q">I want to quit or cut back on</h3>${chips('quit-what', quitList(), x => q.what === x, 'What')}
     ${q.what === 'other' ? `<label class="f">What is it?<input data-q="other" maxlength="40" value="${esc(q.other)}" autocomplete="off"></label>` : ''}
     ${['alcohol', 'other'].includes(q.what) ? '<p class="note"><b>Check with a doctor first.</b> If you drink heavily every day, or take pills like Xanax or opioids, stopping suddenly can be dangerous. A doctor can help you do it safely.</p>' : ''}
-    <h3 class="q">How</h3>${seg('quit-plan', [['quit', 'Stop completely'], ['step', 'Cut down slowly']], q.plan, 'How')}
-    ${q.plan === 'step' ? `<div class="two"><label class="f">Times on a usual day<input type="number" inputmode="numeric" min="1" max="60" data-q="stepFrom" value="${q.stepFrom}"></label><label class="f">Get to zero in<select data-q="stepDays">${[7, 14, 21, 28, 42, 56].map(n => `<option value="${n}" ${q.stepDays === n ? 'selected' : ''}>${n / 7} ${n === 7 ? 'week' : 'weeks'}</option>`).join('')}</select></label></div>` : ''}
+    <h3 class="q">How</h3>${seg('quit-plan', [['step', 'Less each day'], ['quit', 'Stop completely']], q.plan, 'How')}
+    ${q.plan === 'step' ? `<div class="two"><label class="f">Times on a usual day<input type="number" inputmode="numeric" min="1" max="60" data-q="stepFrom" value="${q.stepFrom}"></label><label class="f">My quit day<input type="date" data-q="quitDay" min="${L.addDays(q.startDate || today(), 3)}" max="${L.addDays(q.startDate || today(), 119)}" value="${L.addDays(q.startDate || today(), q.stepDays - 1)}"></label></div><p class="small mute" id="pace" style="margin-top:10px">${pace()}</p>${(clearDays() || 0) >= 2 ? '<p class="note"><b>You already have days clear.</b> Staying at zero is further along than cutting down. Pick \u201cStop completely\u201d to keep going.</p>' : ''}` : ''}
     <div class="two"><label class="f">Start date<input type="date" data-q="startDate" value="${q.startDate || today()}"></label><label class="f">Usual cost per day ($)<input type="number" inputmode="decimal" min="0" max="10000" step="0.5" data-q="cost" value="${q.cost || ''}" placeholder="Optional"></label></div>`; };
   const fitFields = () => `<h3 class="q">Where I train</h3>${seg('fit-place', [['home', 'Home, no gear'], ['gym', 'Gym']], S.fit.place, 'Place')}<h3 class="q">How hard</h3>${seg('fit-level', [['easy', 'New to it'], ['steady', 'Steady'], ['hard', 'Push me']], S.fit.level, 'Level')}<h3 class="q">Training days</h3>${chips('fit-day', DAYS, x => S.fit.days.includes(x), 'Training days')}<label class="f">Usual time<input type="time" data-t="fit" value="${S.fit.time}"></label>`;
   const foodFields = () => { const f = S.food, g = L.goalOf(S), aim = L.targetFor(S); return `<h2 class="q">How I eat</h2><div class="picklist" role="radiogroup" aria-label="How I eat">${Object.entries(D.STYLES).map(([id, x]) => `<button type="button" class="pickrow two-line" role="radio" aria-checked="${f.style === id}" data-a="food-style" data-v="${id}"><span><b>${x.name}</b><small>${x.about}</small></span>${dot}</button>`).join('')}</div>${f.style === 'carnivore' ? '<p class="small mute" style="margin-top:10px">This cuts out fiber and some vitamins. Check with a doctor before you eat this way for long.</p>' : ''}${['vegetarian', 'pescatarian'].includes(f.style) ? sw('protein', '', f.protein, 'More protein', 'Leans toward the meals with the most.') : ''}
@@ -164,7 +167,7 @@
   function autoMe() { if (F()[fam.st.me] || !S.me.name) return; const l = FM.members(F()); if (!l.some(m => m.name.toLowerCase() === S.me.name.toLowerCase())) fam.addMe(S.me.name, freeColor()); }
   const freeColor = () => { const used = FM.members(F()).map(m => m.color); return [...Array(FM.COLORS).keys()].find(i => !used.includes(i)) ?? used.length % FM.COLORS; };
   const readAge = v => { const n = Number(v); return Number.isInteger(n) && n >= 4 && n <= 120 ? n : 0; };
-  function setAge(n) { S.me.age = n; S.me.ageAt = n ? L.key(new Date()) : ''; if (under(13) && !quitList().some(([k]) => k === S.quit.what)) S.quit.what = 'games'; }
+  function setAge(n) { S.me.age = n; S.me.ageAt = n ? L.key(new Date()) : ''; if (!S.me.ready && n >= 18 && !S.quit.startDate) S.quit.plan = 'step'; if (under(13) && !quitList().some(([k]) => k === S.quit.what)) S.quit.what = 'games'; }
   function checkStep(id) {
     if (id === 'name' && !S.me.age) return 'Write your age as a number.';
     if (id === 'family' && !fam.st.code) { if (!form.fam) return 'Pick one.'; if (form.fam === 'join' && !FM.readCode(form.code)) return 'That code doesn\u2019t look right. It has 16 letters and numbers.'; }
@@ -331,12 +334,12 @@
     const k = sel, t = today(), isT = k === t, p = L.progress(S, k, t), list = L.tasksFor(S, k), next = isT ? L.nextTask(S, k, nowMin()) : null, h = new Date().getHours(), d = peek(k);
     const hi = h < 5 || h >= 21 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening', parts = ['Morning', 'Afternoon', 'Evening'].map(x => [x, list.filter(y => L.partOf(S, y) === x)]).filter(x => x[1].length);
     const late = next && L.rel(S, L.mins(next.time)) <= L.rel(S, nowMin()), goal = S.on.quit ? L.useGoal(S, k) : null, tip = S.struggles.length ? S.struggles[Math.abs(L.diffDays('2026-01-05', k)) % S.struggles.length] : null;
-    const clear = isT && S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null;
-    const big = clear === null ? '' : `<div class="bignum"><b>${clear}</b><span>${clear === 1 ? 'day' : 'days'} clear</span></div>`;
+    const clear = isT && clearDays();
+    const cut = isT && L.tapering(S, k), big = cut ? `<div class="bignum"><b>${goal}</b><span>${goal === 1 ? 'or none' : 'at most'} today</span></div>` : clear === null ? '' : `<div class="bignum"><b>${clear}</b><span>${clear === 1 ? 'day' : 'days'} clear</span></div>`;
     const body = `<div class="sum moves">${!p.total ? '<b>Nothing planned.</b><p>Add one small thing below.</p>' : p.done === p.total ? '<b>That\u2019s the whole list.</b><p>Rest easy.</p>' : next ? `<button class="next moves" data-a="task" data-id="${esc(next.id)}" aria-label="Mark done: ${esc(next.title)}"><span><small>${late ? 'Now' : 'Next, ' + L.clock(L.mins(next.time))}</small><b>${esc(next.title)}</b></span>${dotFor(k, next)}</button>` : k < t ? '<b>Looking back.</b><p>You can still check things off.</p>' : '<b>Coming up.</b><p>Plan it now, relax later.</p>'}</div>`;
     return hero(isT ? 'Today' : fmt(k, { weekday: 'long' }), longDay(k), isT ? big + coachCard(body) : body) + dayStrip() + `<div class="pad">
       ${isT ? nudge() : ''}
-      ${goal !== null ? `<button class="card row" data-a="tab" data-t="support"><span class="badge">${ico('shield')}</span><span class="tx"><b>${goal === 0 ? `Today: no ${esc(quitName())}` : `Today: ${goal} at most`}</b><small>${goalLine(k, goal)}</small></span>${ico('right')}</button>` : ''}
+      ${goal !== null ? `<button class="card row" data-a="tab" data-t="support"><span class="badge">${ico('shield')}</span><span class="tx"><b>${goal === 0 ? `${isT ? 'Today' : fmt(k, { weekday: 'long' })}: no ${esc(quitName())}` : `${isT ? 'Today' : fmt(k, { weekday: 'long' })}: ${goal} at most`}</b><small>${goalLine(k, goal)}</small></span>${ico('right')}</button>` : ''}
       ${parts.map(([n, l]) => `<section class="sec"><div class="row-h"><h2>${n}</h2><span class="tally">${l.filter(x => isDone(k, x.id)).length} of ${l.length}</span></div><div class="list">${l.map(x => (isT && next && x.id === next.id && !late ? '<div class="nowline">Now</div>' : '') + taskRow(k, x)).join('')}</div></section>`).join('') || `<section class="sec"><div class="card empty"><b>A clear day</b><p class="mute">Tap an idea to add it.</p>${chips('idea', Object.values(D.IDEAS).map(x => [x[Math.abs(L.diffDays('2026-01-05', k)) % 3]]).map(([x]) => [x, x]), () => false, 'Ideas')}</div></section>`}
       <section class="sec">${quickBox()}</section>
       ${isT ? myChores() : ''}
@@ -446,7 +449,7 @@
   let chat = [], chatDay = '';
   const said_ = (me, html, note) => chat.push({ me, html, note });
   function greeting(short) {
-    const h = new Date().getHours(), t = today(), clear = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null, y = L.progress(S, L.addDays(t, -1), t);
+    const h = new Date().getHours(), t = today(), clear = clearDays(), y = L.progress(S, L.addDays(t, -1), t);
     const hi = `Hi${S.me.name ? ' ' + esc(S.me.name) : ''}.`;
     const streak = clear === null ? '' : clear ? ` ${clear} ${clear === 1 ? 'day' : 'days'} without ${esc(quitName())}. Keep it going.` : ` Today is day one without ${esc(quitName())}. That counts.`;
     const back = y.total ? ` Yesterday you did ${y.done} of ${y.total}.` : '';
@@ -489,7 +492,7 @@
   /* Everything the AI is told about someone's day. Nothing else leaves the phone. */
   function coachContext(plan, habit) {
     const k = today(), t = L.addDays(k, 1), n = new Date(), clean = x => String(x).replace(/\s+/g, ' ').slice(0, 80), line = l => l.slice(0, 24).map(x => `${L.clock(L.mins(x.time))} ${clean(x.title)}`).join('; ') || 'nothing';
-    const c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null, list = L.tasksFor(S, k), y = L.progress(S, L.addDays(k, -1), k), busy = S.me.role !== 'none' && S.me.days.length;
+    const c = clearDays(), list = L.tasksFor(S, k), y = L.progress(S, L.addDays(k, -1), k), busy = S.me.role !== 'none' && S.me.days.length;
     return [`Now: ${fmt(k, { weekday: 'long' })} ${k}, ${L.clock(n.getHours() * 60 + n.getMinutes())}`, `Tomorrow: ${fmt(t, { weekday: 'long' })} ${t}`,
       `Usually gets up ${L.clock(L.mins(S.me.wake))}, in bed by ${L.clock(L.mins(S.me.bed))}.${busy ? ` ${{ school: 'School', work: 'Work', both: 'School and work' }[S.me.role]} usually starts ${L.clock(L.mins(S.me.start))}${S.rt.at ? ` and ends ${L.clock(L.mins(S.me.end))}` : ''} on ${L.whenText({ days: S.me.days }, k)}.` : ''}`,
       c === null || !habit ? '' : `Quitting ${clean(quitName())}, ${c} ${c === 1 ? 'day' : 'days'} clear.`, y.total ? `Yesterday: ${y.done} of ${y.total} done.` : '',
@@ -546,6 +549,20 @@
   }
   const settle = () => { const on = room.until > Date.now(); room.until = Date.now() + 900; if (on) return; const f = () => { fitChat(); if (Date.now() < room.until) requestAnimationFrame(f); }; f(); };
   if (window.visualViewport) { for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, fitChat); for (const e of ['focusin', 'focusout']) document.addEventListener(e, settle); fitChat(); }
+  /* With the keyboard up, iPhones let a drag move the whole page, chat included, and the screen behind it slides into view.
+     A drag only counts when something inside the pop-up can still scroll that way. */
+  let dragAt = null;
+  sheet.addEventListener('touchstart', e => { const t = e.touches[0]; dragAt = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (!dragAt || e.touches.length !== 1 || !e.cancelable || !(room.up || sheet.dataset.chat !== undefined || sheet.dataset.sv !== undefined)) return;
+    const t = e.touches[0], dx = t.clientX - dragAt.x, dy = t.clientY - dragAt.y; let el = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+    for (; el; el = el === sheet ? null : el.parentElement) {
+      const c = getComputedStyle(el), can = v => v === 'auto' || v === 'scroll';
+      if (Math.abs(dx) > Math.abs(dy)) { if (can(c.overflowX) && el.scrollWidth > el.clientWidth + 1) return; continue; }
+      if (can(c.overflowY) && el.scrollHeight > el.clientHeight + 1 && (dy > 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return;
+    }
+    e.preventDefault();
+  }, { passive: false });
   /* On a phone the keyboard steps aside once a message is sent, so the answer has the whole screen. */
   const away = b => { if (matchMedia('(pointer:coarse)').matches) b.blur(); };
   /* A new answer arrives word by word. Only how it looks: the whole text is there from the start for screen readers. */
@@ -582,7 +599,7 @@
     if (intent === 'routine') return `Tell me what a normal day looks like for you, and I\u2019ll build a routine around it.<button type="button" class="btn" data-a="routine">${S.rt.at ? 'Change my routine' : 'Build my routine'}</button>`;
     if (intent === 'slip') return `Thanks for being honest. A slip doesn\u2019t erase the days before it, and the next choice still counts.${act('log-use', 'Log it')}${act('hard', 'Help me right now')}`;
     if (intent === 'craving') return `I\u2019m here. Cravings peak and then pass. Let\u2019s get through the next few minutes together.<button type="button" class="btn" data-a="hard">Start now</button>`;
-    if (intent === 'progress') { const run = L.streak(S, k), p = L.progress(S, k, k), c = S.on.quit && L.clockBase(S) !== null ? L.split(Math.max(0, Date.now() - L.clockBase(S))).d : null; return `${c === null ? '' : `${c} ${c === 1 ? 'day' : 'days'} without ${esc(quitName())}. `}${p.total ? `${p.done} of ${p.total} done today. ` : ''}${run ? `${run} good ${run === 1 ? 'day' : 'days'} in a row.` : 'One good day starts the run.'}`; }
+    if (intent === 'progress') { const run = L.streak(S, k), p = L.progress(S, k, k), c = clearDays(); return `${c === null ? '' : `${c} ${c === 1 ? 'day' : 'days'} without ${esc(quitName())}. `}${p.total ? `${p.done} of ${p.total} done today. ` : ''}${run ? `${run} good ${run === 1 ? 'day' : 'days'} in a row.` : 'One good day starts the run.'}`; }
     if (intent === 'next') { const l = L.tasksFor(S, k).filter(x => !isDone(k, x.id)); return l.length ? `Here\u2019s what\u2019s left:<ul>${l.map(x => `<li><b>${L.clock(L.mins(x.time))}</b> ${esc(x.title)}</li>`).join('')}</ul>` : briefing(); }
     if (intent === 'done') {
       const words = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(w => w.length > 2 && !['done', 'did', 'finished', 'completed', 'just', 'with', 'the', 'and', 'have'].includes(w));
@@ -618,7 +635,20 @@
     return acct.on || (S.me.later && L.diffDays(S.me.later, today()) < 7) ? '' : card('account', 'Don\u2019t lose your progress', 'Make an account and everything comes back on a new phone.', true);
   }
   function myChores() { if (!FAMILY || !S.on.family || !fIn()) return ''; const l = FM.choresFor(F(), fDay(), fDay()).filter(c => c.on === fam.st.me || (c.done && c.done.by === fam.st.me)); return l.length ? `<section class="sec"><h2>My family chores</h2><div class="list">${l.map(c => choreRow(c, true)).join('')}</div></section>` : ''; }
-  const goalLine = (k, g) => { const n = L.usesOn(S, k).length; return !n ? 'Nothing logged.' : g === 0 ? `Logged ${n}. The next choice still counts.` : n <= g ? `Logged ${n} so far.` : `Logged ${n}, over the limit. Start again from here.`; };
+  function goalLine(k, g) {
+    const n = L.usesOn(S, k).length, day = d => d === L.addDays(today(), 1) ? 'tomorrow' : L.diffDays(today(), d) < 7 ? `on ${fmt(d, { weekday: 'long' })}` : `on ${fmt(d, { month: 'short', day: 'numeric' })}`;
+    if (L.tapering(S, k)) {
+      let w = L.firstAfter(S, k); if (w !== null && k === today() && L.rel(S, nowMin()) >= L.rel(S, w)) w = null; const d = L.nextDrop(S, k), then = d.goal ? `Down to ${d.goal} ${day(d.day)}.` : `Quit day is ${day(d.day)}.`;
+      if (k > today()) return w === null ? then : `First one after ${L.clock(w)}.`;
+      return n > g ? `Logged ${n}. ${k === today() ? 'Stopping now still counts.' : 'A new day, a new number.'}` : n === g ? `That\u2019s all for today. ${then}` : n ? `${g - n} left. ${then}` : w === null ? then : `Hold off until ${L.clock(w)}. ${then}`;
+    }
+    const c = clearDays(); return n ? g === 0 ? `Logged ${n}. The next choice still counts.` : `Logged ${n} so far.` : k === today() && c > 0 ? `${c} ${c === 1 ? 'day' : 'days'} clear. Today makes ${c + 1}.` : 'Nothing logged.';
+  }
+  /* The whole plan as a staircase down to zero. */
+  function stairs() {
+    const a = S.quit.startDate, n = S.quit.stepDays, top = L.useGoal(S, a) || 1, t = today(), i = L.diffDays(a, t);
+    return `<div class="stairs" role="img" aria-label="Day ${i + 1} of ${n}. The limit falls to zero on ${fmt(L.quitDay(S), { month: 'long', day: 'numeric' })}.">${Array.from({ length: n }, (_, x) => { const k = L.addDays(a, x), g = L.useGoal(S, k); return `<i class="${x < i ? L.usesOn(S, k).length > g ? 'over' : 'past' : x === i ? 'now' : ''}" style="height:${Math.max(4, Math.round(100 * g / top))}%"></i>`; }).join('')}</div><div class="stairs-t"><span>Day ${i + 1} of ${n}</span><span>Quit day, ${fmt(L.quitDay(S), { month: 'short', day: 'numeric' })}</span></div>`;
+  }
 
   /* ---------- Family ---------- */
   function choreRow(c, isToday) {
@@ -690,15 +720,15 @@
   const timerHTML = () => timerParts().map(([k, n, l]) => `<div class="tb ${k}"><b>${n}</b> <span>${l}</span></div>`).join('');
   function tick(el) { timerParts().forEach(([, n, l], i) => { const r = el.children[i], b = $('b', r); if (b.textContent !== String(n)) { b.textContent = n; $('span', r).textContent = l; M.bump(b); } }); }
   function vSupport() {
-    const b = L.clockBase(S), k = today(), now = Date.now(), el = b === null ? 0 : now - b, goal = L.useGoal(S, k), uses = L.usesOn(S, k), next = D.MILESTONES.find(m => m * L.DAY > el), prev = [...D.MILESTONES].reverse().find(m => m * L.DAY <= el) || 0, st = L.stage(el), pct = next ? 100 * (el / L.DAY - prev) / (next - prev) : 100;
-    const top = !S.on.quit ? hero('Support', 'What\u2019s hard, and what you\u2019ll do about it.') : b === null ? hero('Your clock is ready', `Start it from your last time with ${esc(quitName())}.`, `<div style="margin-top:26px">${bar('start-clock', 'Start my clock', 'clock')}</div>`) : hero(`Free from ${subPick()} for`, '', `<div class="bars" id="timer" role="timer">${timerHTML()}</div>`);
+    const b = L.clockBase(S), k = today(), now = Date.now(), el = b === null ? 0 : now - b, goal = L.useGoal(S, k), uses = L.usesOn(S, k), cut = L.tapering(S, k), kept = cut ? L.kept(S, k) : null, next = D.MILESTONES.find(m => m * L.DAY > el), prev = [...D.MILESTONES].reverse().find(m => m * L.DAY <= el) || 0, st = L.stage(el), pct = next ? 100 * (el / L.DAY - prev) / (next - prev) : 100;
+    const top = !S.on.quit ? hero('Support', 'What\u2019s hard, and what you\u2019ll do about it.') : cut ? hero(`${L.diffDays(k, L.quitDay(S))} ${L.diffDays(k, L.quitDay(S)) === 1 ? 'day' : 'days'} to go`, `Then you\u2019re free from ${subPick()}`) : b === null ? hero('Your clock is ready', `Start it from your last time with ${esc(quitName())}.`, `<div style="margin-top:26px">${bar('start-clock', 'Start my clock', 'clock')}</div>`) : hero(`Free from ${subPick()} for`, '', `<div class="bars" id="timer" role="timer">${timerHTML()}</div>`);
     return top + `<div class="pad"><section class="sec first">${bar('hard', 'It\u2019s hard right now', 'wind', 'One breath at a time')}</section>
       ${S.on.quit ? `<section class="sec"><h2>Quitting</h2><div class="card">${goal === null ? `<b>Starts ${fmt(S.quit.startDate, { month: 'long', day: 'numeric' })}</b><p class="mute">Until then, log each time so you learn your pattern.</p>` : `<b>${goal === 0 ? 'Goal today: none' : `Goal today: ${goal} at most`}</b><p class="mute">${goalLine(k, goal)}</p>`}
-        ${b !== null ? `<div class="meter"><i style="width:${Math.min(100, pct)}%"></i></div><p class="mute small">${next ? `Next milestone: ${next} ${next === 1 ? 'day' : 'days'}` : 'Past every milestone. This is your life now.'}</p>` : ''}
-        ${S.quit.cost && b !== null ? `<p style="margin-top:10px"><b>${money(L.saved(S, now))}</b> <span class="mute">or so not spent since your clock started</span></p>` : ''}
-        <div class="two" style="margin-top:12px"><button class="btn soft" data-a="log-use">Log a slip</button><button class="btn soft" data-a="quit-edit">Change plan</button></div>
+        ${cut ? stairs() + `${kept.days ? `<p class="small mute">${kept.over ? `Within your number ${kept.days - kept.over} of ${kept.days} days.` : `Within your number every day so far.`}</p>` : ''}${kept.lately >= 2 ? '<p style="margin-top:12px"><b>Too steep?</b> A slower plan you keep beats a fast one you drop.</p><button class="link" data-a="quit-slow">Give me one more week</button>' : ''}` : ''}${b !== null && !cut ? `<div class="meter"><i style="width:${Math.min(100, pct)}%"></i></div><p class="mute small">${next ? `Next milestone: ${next} ${next === 1 ? 'day' : 'days'}` : 'Past every milestone. This is your life now.'}</p>` : ''}
+        ${S.quit.cost && b !== null && !cut ? `<p style="margin-top:10px"><b>${money(L.saved(S, now))}</b> <span class="mute">or so not spent since your clock started</span></p>` : ''}
+        <div class="two" style="margin-top:12px">${cut ? '<button class="btn" data-a="log-one">Log one now</button>' : '<button class="btn soft" data-a="log-use">Log a slip</button>'}<button class="btn soft" data-a="quit-edit">Change plan</button></div>
         ${uses.length ? `<ul class="rows">${uses.map(u => `<li><span>${new Date(u.ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}${u.trig ? `, ${esc(u.trig)}` : ''}</span><button class="link" data-a="del-use" data-id="${u.id}">Remove</button></li>`).join('')}</ul>` : ''}</div>
-        ${b !== null ? `<div class="card" style="margin-top:12px"><p class="mute small">${st.name}</p><b>${st.title}</b><p>${st.text}</p></div>` : ''}</section>` : ''}
+        ${b !== null && !cut ? `<div class="card" style="margin-top:12px"><p class="mute small">${st.name}</p><b>${st.title}</b><p>${st.text}</p></div>` : ''}</section>` : ''}
       <section class="sec"><h2>What I\u2019m working on</h2>${S.struggles.map(x => { const w = x.log.filter(l => l.res === 'better').length; return `<button class="card row stackc" data-a="struggle" data-id="${x.id}"><span class="badge">${ico((D.STRUGGLES[x.kind] || {}).icon)}</span><span class="tx"><b>${esc(x.title)}</b><small>${x.then ? `When ${esc(x.when || 'it gets hard')}, ${esc(x.then)}.` : 'Tap to make a plan for it.'}</small>${x.log.length ? `<small class="good">${w} of ${x.log.length} hard moments got better</small>` : ''}</span></button>`; }).join('') || '<div class="card empty"><b>Nothing here yet</b><p class="mute">Add something you\u2019d like to handle better.</p></div>'}<button class="btn soft" style="margin-top:12px" data-a="add-struggle">Add something I struggle with</button></section>
       <section class="sec"><h2>People who can help</h2><div class="card">${S.me.contactPhone ? `<b>${esc(S.me.contactName || 'My person')}</b><div class="two" style="margin-top:10px"><a class="btn" href="sms:${tel(S.me.contactPhone)}">Text</a><a class="btn soft" href="tel:${tel(S.me.contactPhone)}">Call</a></div><button class="link" data-a="contact">Change</button>` : '<b>Add someone you trust</b><p class="mute">A friend, relative, coach or counselor. One tap to reach them.</p><button class="link" data-a="contact">Add a person</button>'}</div>
         <div class="card" style="margin-top:12px"><b>Talk to someone now</b><p class="mute">In the US, call or text 988 for any crisis. For help with drugs or alcohol, call SAMHSA at 1-800-662-4357. Both are free. Anywhere else, call your local emergency number.</p><a class="link" href="tel:988">Call 988</a> &nbsp; <a class="link" href="tel:18006624357">Call SAMHSA</a></div><p class="small mute" style="margin:12px 0">Reset is a planning tool. It doesn\u2019t replace a doctor or therapist.</p></section></div>`;
@@ -961,7 +991,7 @@
       toast('Your routine is set.', () => { const [t, rt, me] = JSON.parse(was); S.tasks = t; S.rt = rt; S.me = me; });
     },
 
-    'quit-what': e => { S.quit.what = e.dataset.v; save(); redraw(); }, 'quit-plan': e => { S.quit.plan = e.dataset.v; save(); redraw(); },
+    'quit-what': e => { S.quit.what = e.dataset.v; save(); redraw(); }, 'quit-plan': e => { if (e.dataset.v === 'step' && S.quit.plan !== 'step' && S.me.ready) S.quit.startDate = today(); S.quit.plan = e.dataset.v; save(); redraw(); }, 'quit-slow': () => { const was = S.quit.stepDays; S.quit.stepDays = Math.min(120, was + 7); save(); render(); toast(`New quit day: ${fmt(L.quitDay(S), { month: 'long', day: 'numeric' })}.`, () => { S.quit.stepDays = was; }); }, 'log-one': () => { const u = { id: uid('u'), ts: Date.now(), trig: '' }; S.quit.uses.push(u); save(); render(); const g = L.useGoal(S, today()), n = L.usesOn(S, today()).length; toast(n < g ? `Logged. ${g - n} left for today.` : n === g ? 'Logged. That\u2019s the last one for today.' : 'Logged. You\u2019re over today\u2019s number. The next choice still counts.', () => { S.quit.uses = S.quit.uses.filter(x => x !== u); }); },
     'fit-place': e => { S.fit.place = e.dataset.v; slide = 0; save(); redraw(); }, 'fit-level': e => { S.fit.level = e.dataset.v; save(); redraw(); }, 'fit-day': e => { S.fit.days = toggle(S.fit.days, +e.dataset.v).sort(); if (!S.fit.days.includes(+e.dataset.v)) delete S.fit.week[+e.dataset.v]; save(); redraw(); },
     training: () => page('training'), 'use-split': e => { const old = JSON.stringify(S.fit); L.useSplit(S, e.dataset.v); trainSave(); page('training'); toast(`${D.SPLITS[e.dataset.v].name} is your week now.`, () => { S.fit = JSON.parse(old); trainSave(); if (isOpen() && editing === 'training') page('training'); }); },
     'day-set': e => daySheet(+e.dataset.v), 'day-pick': e => daySheet(null, e.dataset.k),
@@ -1057,7 +1087,7 @@
     'add-step': e => { const x = find(e.dataset.id), t = L.build({ ...S, struggles: [x] }, today()).find(q => q.id === 'p' + x.kind + e.dataset.i); S.tasks = S.tasks.filter(q => q.id !== t.id); S.tasks.push(t); save(); struggleSheet(x); },
     'del-struggle': e => { const old = [...S.struggles], on = S.on.quit, x = find(e.dataset.id); S.struggles = S.struggles.filter(q => q !== x); if (x.kind === 'quit') S.on.quit = false; save(); close(); toast('Removed.', () => { S.struggles = old; S.on.quit = on; }); },
     'start-clock': () => open('Start your clock', `<form id="clockform"><label class="f">Last time<input type="datetime-local" name="ts" max="${localDT(new Date())}" value="${localDT(new Date())}"></label><p class="mute small" style="margin-top:10px">Your best guess is fine.</p><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:18px">Start</button></form>`),
-    'log-use': () => open('Log a slip', `<p>Thanks for being honest. This is information, not a failure.</p><form id="useform"><label class="f">When<input type="datetime-local" name="ts" max="${localDT(new Date())}" value="${localDT(new Date())}"></label><h3 class="q">What set it off?</h3>${chips('trig', D.TRIGGERS.map(t => [t, t]), () => false, 'What set it off')}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:20px">Save and restart clock</button></form>`),
+    'log-use': () => open(L.tapering(S, today()) ? 'Log one' : 'Log a slip', `<p>${L.tapering(S, today()) ? 'It counts toward today\u2019s number.' : 'Thanks for being honest. This is information, not a failure.'}</p><form id="useform"><label class="f">When<input type="datetime-local" name="ts" max="${localDT(new Date())}" value="${localDT(new Date())}"></label><h3 class="q">What set it off?</h3>${chips('trig', D.TRIGGERS.map(t => [t, t]), () => false, 'What set it off')}<p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:20px">${L.tapering(S, today()) ? 'Save' : 'Save and restart clock'}</button></form>`),
     'del-use': e => { const old = [...S.quit.uses]; S.quit.uses = old.filter(u => u.id !== e.dataset.id); save(); render(); toast('Entry removed.', () => { S.quit.uses = old; }); },
     contact: () => open('Trusted person', `<form id="contactform"><label class="f">Name<input name="n" maxlength="40" value="${esc(S.me.contactName)}" autocomplete="off"></label><label class="f">Phone number<input type="tel" name="p" maxlength="20" value="${esc(S.me.contactPhone)}" autocomplete="off"></label><p class="err" id="err" role="alert"></p><button class="btn" style="margin-top:20px">Save person</button></form>`),
 
@@ -1128,7 +1158,7 @@
     if (id === 'choreform') { const c = F()[e.target.dataset.id], t = val('title'), days = $$('[data-a="tday"][aria-pressed="true"]').map(b => +b.dataset.v); if (!t) return err('Write what the chore is.'); if (!days.length && !f.get('date')) return err('Pick a date.'); if (!c) { close(); return toast('Someone already deleted that chore.'); } fam.put(e.target.dataset.id, { t: 'c', title: t, days, ...(days.length ? { from: c.from || fDay() } : { date: f.get('date') }), time: f.get('time') || '', who: $$('[data-a="cwho"][aria-pressed="true"]').map(b => b.dataset.v) }); close(); toast('Chore saved.'); }
     if (id === 'nameform') { S.me.name = val('name'); save(); close(); }
     if (id === 'clockform') { const t = when(); if (t !== null) { S.quit.clock = t; save(); close(); toast('Your clock is running.'); } }
-    if (id === 'useform') { const t = when(); if (t !== null) { const g = $('[data-a="trig"][aria-pressed="true"]'), u = { id: uid('u'), ts: t, trig: g ? g.dataset.v : '' }; S.quit.uses.push(u); save(); close(); toast('Logged. You start again from here.', () => { S.quit.uses = S.quit.uses.filter(x => x !== u); }); } }
+    if (id === 'useform') { const t = when(); if (t !== null) { const g = $('[data-a="trig"][aria-pressed="true"]'), u = { id: uid('u'), ts: t, trig: g ? g.dataset.v : '' }; S.quit.uses.push(u); save(); close(); toast(L.tapering(S, today()) ? 'Logged.' : 'Logged. You start again from here.', () => { S.quit.uses = S.quit.uses.filter(x => x !== u); }); } }
     if (id === 'contactform') { const p = val('p'); if (p && p.replace(/\D/g, '').length < 3) return err('Check the phone number.'); S.me.contactName = val('n'); S.me.contactPhone = p; save(); close(); toast('Saved.'); }
     if (id === 'itemform') { const t = val('item'); if (!t) return; const w = gKey(), g = S.groceries[w] = S.groceries[w] || {}; if (!(('+' + t) in g)) g['+' + t] = false; save(); render(); $('#itemform input').focus({ preventScroll: true }); }
     if (id === 'foodown') { close(); putFood({ name: val('m').slice(0, 60) || 'Food', kcal: L.whole(val('kc')), protein: L.whole(val('pr')) }); return; }
@@ -1152,7 +1182,7 @@
     
     if (t.dataset.rt && t.value) { sv.at[t.dataset.rt] = t.value; delete off[t.dataset.rt]; t.blur(); askAgain(); return; }
     if (t.dataset.t && t.value) { if (t.dataset.t === 'fit') S.fit.time = t.value; else S.me[t.dataset.t] = t.value; save(); }
-    if (q === 'stepFrom') { S.quit.stepFrom = Math.min(60, Math.max(1, Math.round(Number(t.value)) || 6)); t.value = S.quit.stepFrom; save(); } if (q === 'stepDays') { S.quit.stepDays = Number(t.value); save(); } if (q === 'startDate' && t.value) { S.quit.startDate = t.value; save(); } if (q === 'cost') { S.quit.cost = Math.min(10000, Math.max(0, Number(t.value) || 0)); save(); }
+    if (q === 'stepFrom') { S.quit.stepFrom = Math.min(60, Math.max(1, Math.round(Number(t.value)) || 6)); t.value = S.quit.stepFrom; save(); } if (q === 'quitDay' && t.value) { S.quit.stepDays = Math.min(120, Math.max(4, L.diffDays(S.quit.startDate || today(), t.value) + 1)); t.value = L.addDays(S.quit.startDate || today(), S.quit.stepDays - 1); save(); } if (q === 'startDate' && t.value) { { S.quit.startDate = t.value; const d = $('[data-q=quitDay]'); if (d) { d.min = L.addDays(t.value, 3); d.max = L.addDays(t.value, 119); d.value = L.quitDay(S); } save(); } } if ($('#pace')) $('#pace').textContent = pace(); if (q === 'cost') { S.quit.cost = Math.min(10000, Math.max(0, Number(t.value) || 0)); save(); }
     if (t.dataset.weight) { S.weights[t.dataset.weight] = Math.max(0, Number(t.value) || 0); save(); }
     if (t.id === 'file' && t.files[0]) { const file = t.files[0]; t.value = ''; try { const next = L.normalize(JSON.parse(await file.text())), old = S; S = next; paint(); save(); render(); toast('Backup restored.', () => { S = old; paint(); }); } catch (_) { toast('That file is not a Reset backup. Nothing changed.'); } }
   });
@@ -1200,6 +1230,7 @@
   document.addEventListener('visibilitychange', () => { acct.sync(); }); addEventListener('pageshow', e => { if (e.persisted) acct.sync(); });
   /* Until reminders are on, ask every time the app opens, and again on coming back after ten minutes away. */
   let leftAt = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) { leftAt = Date.now(); remind.flush(); } else { remind.start(); if (Date.now() - leftAt > 600000) askSoon(1200); } });
+  if (S.on.quit && S.me.ready && !S.quit.startDate) { S.quit.startDate = today(); save(); } /* without a first day the plan could never move */
   paint(); render(true); pull(); acct.sync(); plusCheck(); askSoon(2200); remind.start();
   if ('serviceWorker' in navigator && isSecureContext) {
     /* A new version waits for any open pop-up or typing to finish, then loads. Coming back to the app looks for one. */

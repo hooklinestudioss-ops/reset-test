@@ -52,7 +52,7 @@
     if (!(s.me.age >= 4 && s.me.age <= 120) || !isKey(s.me.ageAt)) { s.me.age = 0; s.me.ageAt = ''; } s.me.age = Math.floor(s.me.age); if (!isKey(s.me.later)) s.me.later = '';
     s.me.name = str(s.me.name, 30); s.quit.other = str(s.quit.other, 40);
     if (!isKey(s.quit.startDate)) s.quit.startDate = '';
-    s.quit.stepFrom = clamp(s.quit.stepFrom, 1, 60, 6); s.quit.stepDays = clamp(s.quit.stepDays, 7, 60, 14); s.quit.cost = Math.min(10000, Math.max(0, Number(s.quit.cost) || 0));
+    s.quit.stepFrom = clamp(s.quit.stepFrom, 1, 60, 6); s.quit.stepDays = clamp(s.quit.stepDays, 4, 120, 14); s.quit.cost = Math.min(10000, Math.max(0, Number(s.quit.cost) || 0));
     s.quit.clock = isObj(raw.quit) && num(raw.quit.clock) ? raw.quit.clock : null;
     s.quit.uses = s.quit.uses.filter(u => isObj(u) && num(u.ts) && isId(u.id));
     s.food.avoid = Array.isArray(s.food.avoid) ? s.food.avoid.filter(x => typeof x === 'string' && Object.hasOwn(D.AVOID, x)) : []; s.food.people = clamp(s.food.people, 1, 8, 1);
@@ -283,6 +283,18 @@
     if (q.plan === 'quit') return 0;
     return i >= q.stepDays - 1 ? 0 : Math.max(1, Math.ceil(q.stepFrom * (1 - (i + 1) / q.stepDays)));
   }
+  /* Cutting down: the limit falls to zero on the quit day. On days when the number can't drop yet, the first one moves
+     later instead, so every day asks for a little more than the one before. */
+  const tapering = (s, k) => s.on.quit && s.quit.plan === 'step' && useGoal(s, k) > 0;
+  const quitDay = s => s.quit.startDate ? addDays(s.quit.startDate, s.quit.plan === 'step' ? s.quit.stepDays - 1 : 0) : '';
+  const nextDrop = (s, k) => { if (!tapering(s, k)) return null; const g = useGoal(s, k); let d = addDays(k, 1); while (useGoal(s, d) >= g) d = addDays(d, 1); return { day: d, goal: useGoal(s, d) }; };
+  /* No waiting time for alcohol or something typed in: for heavy drinkers and some pills, holding off can be dangerous. */
+  function firstAfter(s, k) {
+    if (!tapering(s, k) || ['alcohol', 'other'].includes(s.quit.what)) return null; const i = diffDays(s.quit.startDate, k); if (i < 1) return null;
+    const up = rel(s, mins(s.me.wake)), awake = (rel(s, mins(s.me.bed)) || 1440) - up; return (dayStart(s) + up + Math.round(awake * .7 * i / (s.quit.stepDays - 1) / 5) * 5) % 1440;
+  }
+  /* How the finished days of the plan went. */
+  function kept(s, today) { const from = s.quit.startDate; let days = 0, over = 0, lately = 0; if (!from) return { days, over, lately }; for (let k = from; k < today && days < 400; k = addDays(k, 1)) { days++; if (usesOn(s, k).length > useGoal(s, k)) { over++; if (diffDays(k, today) <= 3) lately++; } } return { days, over, lately }; }
   const split = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return { d: Math.floor(t / 86400), h: Math.floor(t / 3600) % 24, m: Math.floor(t / 60) % 60, s: t % 60 }; };
   const stage = ms => [...D.STAGES].reverse().find(x => ms / DAY >= x.from) || D.STAGES[0];
   const saved = (s, now) => { const b = clockBase(s); return b === null ? 0 : s.quit.cost * (now - b) / DAY; };
@@ -385,7 +397,7 @@
     if (low && low[2] / low[1] <= .3) out.push(`"${low[0].title}" keeps getting missed. Try a new time or a smaller version.`);
     return out;
   }
-  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, planText, fromAI, coachIntent, rescueDay, hardHour, whenText, build, tasksFor, dueAt, ROOM, ownOn, fitRoom, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, split, stage, saved, poolFor, mealFor, proteinFor, grown, goalOf, showCals, targetFor, eatenOn, plannedFor, whole, groceries, groceriesByDay, isTraining, workoutFor, workoutById, splitIds, planFor, useSplit, setDay, minutesFor, nextTraining, setsFor, insights };
+  const api = { ageOf, DAY, ALL, AREAS, key, parse, addDays, diffDays, mins, hhmm, clock, weekStart, wd, fresh, normalize, dayStart, todayOf, rel, guessArea, parseTask, parseMany, planDay, planText, fromAI, coachIntent, rescueDay, hardHour, whenText, build, tasksFor, dueAt, ROOM, ownOn, fitRoom, partOf, live, progress, nextTask, streak, clockBase, bestStreak, usesOn, useGoal, tapering, quitDay, nextDrop, firstAfter, kept, split, stage, saved, poolFor, mealFor, proteinFor, grown, goalOf, showCals, targetFor, eatenOn, plannedFor, whole, groceries, groceriesByDay, isTraining, workoutFor, workoutById, splitIds, planFor, useSplit, setDay, minutesFor, nextTraining, setsFor, insights };
   root.Logic = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
